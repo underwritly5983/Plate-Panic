@@ -1,0 +1,29 @@
+// Step lists per dish. `game` picks the minigame runner in counter.js.
+const s = (id, game, station, label, hint, params = {}) => ({ id, game, station, label, hint, params });
+
+export const DISHES = {
+  steak: { name: 'Steak', steps: [
+    s('stove', 'knob', 'stove', 'Fire up the stove', 'Drag the knob to HIGH'),
+    s('butter', 'swipe', 'board', 'Slice the butter', 'Swipe along the line', { cuts: 1, item: 'butter' }),
+    s('sear', 'beat', 'stove', 'Lay the steak in', 'Hit SPACE on the beat', { notes: 8 }),
+    s('salt', 'number', 'prep', 'Salt it', 'Type the grams', { value: '12', unit: 'g salt' }),
+    s('flip', 'flip', 'stove', 'Flip the steak', 'Click in the green'),
+    s('plate', 'type', 'prep', 'Plate it', 'Type the word', { word: 'PLATE' }),
+  ] },
+  ramen: { name: 'Ramen', steps: [
+    s('boil', 'knob', 'stove', 'Boil the water', 'Drag the knob to HIGH'),
+    s('onions', 'swipe', 'board', 'Chop green onions', 'Swipe each line', { cuts: 3, item: 'onion' }),
+    s('noodles', 'beat', 'stove', 'Drop the noodles', 'Hit SPACE on the beat', { notes: 8 }),
+    s('broth', 'pour', 'prep', 'Pour the broth', 'Hold, release in the band'),
+    s('egg', 'swipe', 'board', 'Halve the egg', 'Swipe along the line', { cuts: 1, item: 'egg' }),
+    s('serve', 'type', 'prep', 'Name the bowl', 'Type the word', { word: 'TONKOTSU' }),
+  ] },
+  pancakes: { name: 'Pancakes', steps: [
+    s('whisk', 'beat', 'prep', 'Crack & whisk', 'Hit SPACE on the beat', { notes: 8 }),
+    s('batter', 'pour', 'stove', 'Pour the batter', 'Hold, release in the band'),
+    s('heat', 'knob', 'stove', 'Medium heat', 'Drag the knob to MED', { target: 'med' }),
+    s('flip', 'flip', 'stove', 'Flip the pancake', 'Click in the green'),
+    s('butter', 'swipe', 'board', 'Cut a butter pat', 'Swipe along the line', { cuts: 1, item: 'butter' }),
+    s('syrup', 'pour', 'prep', 'Drizzle syrup', 'Hold, release in the band', { liquid: 'syrup' }),
+  ] },
+};
