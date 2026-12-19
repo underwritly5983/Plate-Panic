@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chef vs. Critic</title>
+  <meta name="claude:search" content="A first-person cooking game in the browser. You walk out of a 3D kitchen, shake hands with a food critic and name them, then cook steak, ramen or pancakes through quick minigames: knob turns, typing, rhythm taps, knife swipes, pours and flips. A score out of 1000 earns a letter grade. Five scenes, original synth music, visual-novel dialogue.">
+
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body class="menu-dark in-menu">
+  <div id="stage">
+    <canvas id="c3d"></canvas>
+    <canvas id="c2d" hidden></canvas>
+
+    <div id="hud" hidden>
+      <div id="roundTime">0:00</div>
+      <div id="stepBox"><div id="stepLabel"></div><div id="stepHint"></div></div>
+      <div id="stepBar"><div id="stepFill"></div></div>
+    </div>
+
+    <div id="prompt" hidden></div>
+    <div id="dim" hidden></div>
+
+    <form id="nameBox" hidden>
+      <label for="nameInput">What's the critic's name?</label>
+      <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false" placeholder="The Critic">
+      <button type="submit">Confirm</button>
+    </form>
+
+    <div id="dialogue" hidden>
+      <div id="dlgName"></div>
+      <div id="dlgBox"><span id="dlgText"></span><span id="dlgNext">▼</span></div>
+    </div>
+
+    <section id="menu">
+      <h1>Chef <span>vs.</span> Critic</h1>
+      <p class="tag">Impress the master critic. Cook fast. Cook clean.</p>
+      <div id="difficulties" role="radiogroup" aria-label="Difficulty"></div>
+      <button id="playBtn" disabled>Play</button>
+      <p id="playHint">Pick a difficulty</p>
+      <button id="settingsBtn" class="ghost">Settings</button>
+      <p id="bestLine"></p>
+    </section>
+
+    <section id="settings" hidden>
+      <h2>Settings</h2>
+      <label>Menu theme <select id="setTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+      <label>Flashing lights (impact frames) <input type="checkbox" id="setFlashing"></label>
+      <label>Scene <select id="setScene"></select></label>
+      <label>Song <select id="setSong"></select></label>
+      <label>Dialogue bar <select id="setBar"></select></label>
+      <label>Volume <input type="range" id="setVolume" min="0" max="1" step="0.05"></label>
+      <button id="settingsClose">Done</button>
+    </section>
+
+    <section id="results" hidden>
+      <div id="resGrade"></div>
+      <div id="resLine"></div>
+      <div id="resScore"></div>
+      <ul id="resBreakdown"></ul>
+      <p id="resMeta"></p>
+      <div class="row"><button id="againBtn">Play again</button><button id="menuBtn" class="ghost">Menu</button></div>
+    </section>
+
+    <div id="flash"></div>
+    <div id="fade"></div>
+    <p id="loadErr" hidden>Couldn't load the 3D engine. Check your internet connection and reload.</p>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

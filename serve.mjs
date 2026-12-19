@@ -8,7 +8,8 @@ createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
   if (path.startsWith('..')) { res.writeHead(403).end(); return; }
   try {
-    const body = await readFile(join(root, path || 'index.html'));
-    res.writeHead(200, { 'Content-Type': MIME[extname(path || '.html')] ?? 'application/octet-stream' }).end(body);
+    const file = path || 'index.html';
+    const body = await readFile(join(root, file));
+    res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream' }).end(body);
   } catch { res.writeHead(404).end('not found'); }
 }).listen(5173, () => console.log('Chef vs. Critic on http://localhost:5173'));
