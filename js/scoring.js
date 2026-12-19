@@ -1,8 +1,9 @@
 import { DIFFICULTIES, GRADES } from './config.js';
 
-export function speedScore({ mode, elapsed, finished }) {
+// seconds: the restaurant's own time limit (null = untimed freestyle); defaults to the mode's
+export function speedScore({ mode, elapsed, finished, seconds }) {
   if (!finished) return 0;
-  const total = DIFFICULTIES[mode].seconds;
+  const total = seconds !== undefined ? seconds : DIFFICULTIES[mode].seconds;
   if (total == null) {
     const s = 300 * (120 - elapsed) / 95; // 25s → 300, 120s → 0
     return Math.round(Math.min(300, Math.max(0, s)));

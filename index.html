@@ -38,9 +38,9 @@
       <p class="eyebrow">Tonight at <b id="menuRest">Chez Fourchette</b></p>
       <h1>Plate <span>Panic</span></h1>
       <p id="special"></p>
-      <div id="difficulties" role="radiogroup" aria-label="Difficulty"></div>
+      <div id="difficulties" role="radiogroup" aria-label="Restaurant level"></div>
       <button id="playBtn" disabled>Play</button>
-      <p id="playHint">Pick a difficulty</p>
+      <p id="playHint">Pick a restaurant</p>
       <div class="row2"><button id="shopBtn" class="ghost">🛒 Shop</button><button id="settingsBtn" class="ghost">⚙️ Settings</button></div>
       <p id="bestLine"></p>
     </section>
@@ -48,9 +48,9 @@
     <aside id="freestyle" hidden>
       <h2>🎨 Your chef</h2>
       <label class="field">🏷️ Name <input id="chefName" maxlength="16" autocomplete="off" spellcheck="false"></label>
-      <label class="field">🎚️ Voice pitch <input type="range" id="chefPitch" min="80" max="600" step="5"><output id="pitchVal"></output></label>
-      <div class="field">🗣️ Voice sound <div id="vowels" class="chips"></div></div>
       <label class="field">👕 Coat color <input type="color" id="chefCoat"></label>
+      <h2>🍳 What to cook</h2>
+      <div id="dishList" class="chips" role="radiogroup" aria-label="Dish"></div>
       <h2>🍽️ Restaurant</h2>
       <div class="restWrap">
         <div id="restList" role="radiogroup" aria-label="Restaurant"></div>
@@ -75,6 +75,7 @@
       <h2>Settings</h2>
       <label>🧱 Walls <select id="setTheme"><option value="light">☀️ Light shade</option><option value="dark">🌙 Dark shade</option></select></label>
       <label>⚡ Flashing lights (impact frames) <input type="checkbox" id="setFlashing"></label>
+      <label>🐢 Low graphics (less lag) <input type="checkbox" id="setLow"></label>
       <label>🌳 Outside view <select id="setScene"></select></label>
       <label>🎵 Song <select id="setSong"></select></label>
       <label>💬 Dialogue bar <select id="setBar"></select></label>

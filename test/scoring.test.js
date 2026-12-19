@@ -34,3 +34,8 @@ test('totalScore: each kitchen fire costs 100, never below 0', () => {
   assert.equal(totalScore([1, 1, 1, 1, 1, 1], 6, 300, 2), 800);
   assert.equal(totalScore([0, 0], 6, 60, 3), 0);
 });
+
+test('speedScore uses a restaurant time limit when given one', () => {
+  assert.equal(speedScore({ mode: 'easy', elapsed: 40, finished: true, seconds: 80 }), 150);
+  assert.equal(speedScore({ mode: 'easy', elapsed: 25, finished: true, seconds: null }), 300);
+});

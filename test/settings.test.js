@@ -13,7 +13,7 @@ test('parseStore keeps valid fields and drops invalid ones', () => {
   assert.equal(s.theme, 'light');
   assert.equal(s.volume, 0.7);
   assert.equal(s.flashing, false);
-  assert.deepEqual(s.best, { easy: 900 });
+  assert.deepEqual(s.best, { burger: 900 }); // old difficulty bests move to that difficulty's restaurant
 });
 test('sanitizeName trims, caps at 16, defaults when empty', () => {
   assert.equal(sanitizeName('   '), 'The Critic');

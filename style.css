@@ -106,7 +106,7 @@ body:not(.in-menu) #menu3d, body:not(.in-menu) #menuShade { display: none; }
 #chefCoat { width: 48px; height: 32px; border: 0; background: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.1); color: #fff8ee; border: 2px solid rgba(255,255,255,.16); font-weight: 800; }
-.chip[aria-pressed="true"] { background: rgba(255,184,107,.3); border-color: #ffb86b; }
+.chip[aria-pressed="true"], .chip[aria-checked="true"] { background: rgba(255,184,107,.3); border-color: #ffb86b; }
 .restWrap { display: grid; grid-template-columns: 1fr 1.1fr; gap: 14px; }
 #restList { display: flex; flex-direction: column; gap: 6px; }
 .rest { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; text-align: left; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.08); color: #fff8ee; border: 2px solid transparent; transition: transform .15s, background .15s; }
@@ -143,3 +143,11 @@ body:not(.in-menu) #menu3d, body:not(.in-menu) #menuShade { display: none; }
 .flag { display: inline-flex; vertical-align: -3px; } .flag svg { border-radius: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 #difficulties button small { display: inline-flex; align-items: center; gap: 4px; } .rest small { display: inline-flex; align-items: center; gap: 6px; }
 #special { margin: -10px 0 6px; padding: 8px 14px; align-self: flex-start; border-radius: 12px; background: rgba(255,209,102,.16); border: 2px solid rgba(255,209,102,.5); color: #ffe6a8; font-weight: 800; }
+
+/* 10 restaurants + freestyle: a compact scrolling list */
+#difficulties { max-height: min(46vh, 460px); overflow-y: auto; overflow-x: hidden; padding: 2px 14px 2px 2px; gap: 7px; scrollbar-width: thin; }
+#difficulties button { min-height: 50px; font-size: 18px; padding: 0 16px; flex: none; }
+#difficulties .lbl { line-height: 1.1; } #difficulties .lbl small { display: block; font-size: 12px; opacity: .7; font-weight: 700; }
+#difficulties .lv { font: 800 12px Nunito, sans-serif; padding: 3px 8px; border-radius: 99px; margin-right: 8px; background: rgba(255,255,255,.16); white-space: nowrap; }
+#difficulties .pay { color: #ffd166; }
+#dishList .chip { font-size: 15px; }

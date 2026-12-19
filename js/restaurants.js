@@ -57,5 +57,32 @@ export const RESTAURANTS = [
       { hairdo: 'long', glasses: true, expects: 'Big flavour, big portions.', strict: 0.95 })),
 ];
 
+// Career: every restaurant is its own level. Harder places cook harder food in less time and pay more.
+const CAREER = {
+  burger:    { level: 1,  seconds: 80, food: 'Burgers & breakfast', dishes: ['burger', 'pancakes'] },
+  taco:      { level: 2,  seconds: 75, food: 'Street tacos', dishes: ['tacos'] },
+  trattoria: { level: 3,  seconds: 72, food: 'Pasta', dishes: ['carbonara'] },
+  bistro:    { level: 4,  seconds: 70, food: 'French classics', dishes: ['omelette'] },
+  taverna:   { level: 5,  seconds: 68, food: 'Grill & mezze', dishes: ['souvlaki'] },
+  curry:     { level: 6,  seconds: 66, food: 'Curries', dishes: ['butterchicken'] },
+  kbbq:      { level: 7,  seconds: 62, food: 'Korean BBQ', dishes: ['bulgogi'] },
+  churrasco: { level: 8,  seconds: 60, food: 'Churrasco', dishes: ['picanha'] },
+  sushi:     { level: 9,  seconds: 56, food: 'Sushi & ramen', dishes: ['maki', 'ramen'] },
+  michelin:  { level: 10, seconds: 52, food: 'Haute cuisine', dishes: ['bisque', 'steak'] },
+};
+const TIER = (l) => (l <= 2 ? 'easy' : l <= 5 ? 'medium' : l <= 8 ? 'hard' : 'nightmare');
+for (const r of RESTAURANTS) Object.assign(r, CAREER[r.id], { tier: TIER(CAREER[r.id].level) });
+
+// Minigame tuning for a restaurant's level (1 = gentle, 10 = brutal).
+export function diffFor(r) {
+  const u = (r.level - 1) / 9;
+  return {
+    label: `Level ${r.level}`, seconds: r.seconds, bpm: Math.round(88 + u * 64), stepLimit: +(11 - u * 6).toFixed(1), zoneScale: +(1.35 - u * 0.75).toFixed(3),
+    beatWindowMs: { perfect: Math.round(95 - u * 50), good: Math.round(190 - u * 100) },
+  };
+}
+// Coins scale with the level: level 1 pays 1×, level 10 pays 2.8×.
+export const coinMultiplier = (r) => +(1 + (r.level - 1) * 0.2).toFixed(2);
+export const BY_LEVEL = [...RESTAURANTS].sort((a, b) => a.level - b.level);
 export const DIFF_RESTAURANT = { easy: 'burger', medium: 'taco', hard: 'sushi', nightmare: 'michelin' };
 export const restaurantFor = (id) => RESTAURANTS.find((r) => r.id === id) ?? RESTAURANTS[0];

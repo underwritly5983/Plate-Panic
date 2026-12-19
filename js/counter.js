@@ -1,6 +1,7 @@
 // 2D first-person counter: three stations the chef turns between, one minigame per step.
 import { DISHES } from './dishes.js';
 import { DIFFICULTIES } from './config.js';
+import { drawFood } from './foods.js';
 import { createRoundTimer } from './timer.js';
 import { zoneAccuracy, typeAccuracy, numberAccuracy, numberPartial, judgeBeat, beatAccuracy, swipeAccuracy, averageCuts, strokeFit } from './accuracy.js';
 import { nextBeatTimes, audioNow, setIntensity, sfx } from './audio.js';
@@ -16,8 +17,9 @@ const FONT = 'Fredoka, Nunito, system-ui, sans-serif';
 const TILE = { blossom: ['#f9dfe6', '#e9b8c6'], autumn: ['#f1d3b3', '#d59a6a'], japanese: ['#3c4a3a', '#2a3529'], urban: ['#2a2c31', '#17181b'], rural: ['#e7f0df', '#b8cfa6'] };
 
 // skin: { phys, shape, color, trail, coat } from the shop's equipped items
-export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blossom', skin = {} }) {
-  const dish = DISHES[dishId], diff = DIFFICULTIES[mode];
+let LOW = false; // low graphics: no soft shadows, fewer particles
+export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blossom', skin = {}, diff: tuned = null, low = false }) {
+  const dish = DISHES[dishId], diff = tuned ?? DIFFICULTIES[mode]; LOW = low;
   const g = canvas.getContext('2d');
   let W = 0, H = 0;
   const resize = () => { const d = Math.min(devicePixelRatio, 2); W = innerWidth; H = innerHeight; canvas.width = W * d; canvas.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); };
@@ -35,7 +37,7 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
   document.addEventListener('visibilitychange', onVis); onVis();
 
   const state = {
-    dish: dishId, scene, camX: STATION[dish.steps[0].station], done: new Set(), prog: {}, cutT: {}, banner: null, runner: null, active: null,
+    dish: dishId, look: dish.look ?? null, steps: dish.steps, scene, camX: STATION[dish.steps[0].station], done: new Set(), prog: {}, cutT: {}, banner: null, runner: null, active: null,
     knobAngle: -135, fire: null, flipT: 0, bumpT: 0, whisk: 0, parts: [], fx: [],
     pointer: { x: innerWidth * 0.6, y: innerHeight * 0.5, down: false, trail: [], tilt: 0 },
     hands: { L: { x: 0, y: 0, a: 0 }, R: { x: 0, y: 0, a: 0 } }, handsDown: 1, tilt: 0, zoom: 1, blur: 0, fade: 0,
@@ -283,7 +285,7 @@ const RUNNERS = {
         g.fillStyle = '#c89a62'; rr(g, -S * 0.012, -S * 0.17, S * 0.024, S * 0.17, 4); g.fill(); g.beginPath(); g.ellipse(0, 0, S * 0.03, S * 0.02, 0, 0, 7); g.fill(); g.restore();
       },
       pose() { const p = panPos(env), S = env.S(), r = S * 0.09; return { R: { x: p.x + Math.cos(spoonA) * r, y: p.y + Math.sin(spoonA) * r - S * 0.1, a: -2.2, grip: 1 } }; },
-      draw(g) { speedGauge(g, env, spd, band[0], band[1], 3, holding ? 'Stirring speed' : 'Hold the mouse and circle the pot'); hint(g, env, 'Hold and circle the pot, keep the speed in the green'); },
+      draw(g) { speedGauge(g, env, spd, band[0], band[1], 3, holding ? 'Stirring speed' : `Hold the mouse and circle the ${step.station === 'stove' ? 'pot' : 'bowl'}`); hint(g, env, `Hold and circle the ${step.station === 'stove' ? 'pot' : 'bowl'}, keep the speed in the green`); },
     };
   },
 
@@ -459,7 +461,7 @@ const RUNNERS = {
 
   pour(step, env) {
     const center = 0.62 + Math.random() * 0.2, hw = 0.07 * env.diff.zoneScale, rate = 0.42 / env.diff.zoneScale;
-    const color = step.params.liquid === 'syrup' ? '#b45a12' : step.id === 'batter' ? '#f3dca0' : '#d9a066';
+    const color = step.params.color ?? (step.params.liquid === 'syrup' ? '#b45a12' : step.id === 'batter' ? '#f3dca0' : '#d9a066');
     let fill = 0, holding = false, started = false, last = 0, tilt = 0;
     const { end, forceEnd } = once(env, () => (started ? zoneAccuracy(fill, center, hw) * 0.5 : 0));
     const start = () => { if (!holding) { holding = started = true; last = performance.now(); sfx('sizzle'); } };
@@ -720,7 +722,7 @@ function drawParts(g, st, i) {
 }
 const emit = (st, i, x, y, kind, size, rate, dt) => { if (Math.random() < rate * dt) spawn(st, i, x, y, { vx: (Math.random() - 0.5) * 20, vy: kind === 'spark' ? -120 - Math.random() * 120 : -40 - Math.random() * 30, g: kind === 'spark' ? 500 : 0, life: kind === 'spark' ? 0.35 : 1.6, size, color: '#ffd27a', kind }); };
 
-const shadowed = (g, blur, oy, fn) => { g.save(); g.shadowColor = 'rgba(0,0,0,.38)'; g.shadowBlur = blur; g.shadowOffsetY = oy; fn(); g.restore(); };
+const shadowed = (g, blur, oy, fn) => { if (LOW) return fn(); g.save(); g.shadowColor = 'rgba(0,0,0,.38)'; g.shadowBlur = blur; g.shadowOffsetY = oy; fn(); g.restore(); };
 function organic(g, rx, ry, sd, amp = 0.07) {
   g.beginPath();
   for (let k = 0; k <= 60; k++) { const a = (k / 60) * Math.PI * 2, r = 1 + amp * (Math.sin(a * 3 + sd) * 0.6 + Math.sin(a * 5 + sd * 2.3) * 0.4); const x = Math.cos(a) * rx * r, y = Math.sin(a) * ry * r; k ? g.lineTo(x, y) : g.moveTo(x, y); }
@@ -845,6 +847,7 @@ function drawBoard(g, S, st) {
   g.strokeStyle = 'rgba(90,50,20,.35)'; g.lineWidth = 3; rr(g, -bw / 2 + 16, -bh / 2 + 16, bw - 32, bh - 32, 12); g.stroke();
   const hl = g.createLinearGradient(0, -bh / 2, 0, bh / 2); hl.addColorStop(0, 'rgba(255,255,255,.12)'); hl.addColorStop(1, 'rgba(0,0,0,.08)'); g.fillStyle = hl; rr(g, -bw / 2, -bh / 2, bw, bh, 20); g.fill();
   const cut = (id, k = 0) => (st.cutT[`${id}${k}`] ? (performance.now() - st.cutT[`${id}${k}`]) / 280 : -1);
+  if (st.look) return lookBoard(g, S, st);
   if (st.dish === 'steak') {
     if (!(st.prog.sear > 0) && !st.done.has('sear')) { g.save(); g.translate(-S * 0.24, -S * 0.02); steak(g, S, { scale: 0.82, rot: 0.3 }); g.restore(); }
     butterBlock(g, S, cut('butter'), 0, 0);
@@ -882,7 +885,8 @@ function drawStove(g, S, st, dt) {
   chromeKnob(g, 0, ky, S * 0.062, st.knobAngle, heat);
   // the cookware
   const flipU = st.flipT ? clamp((performance.now() - st.flipT) / 620, 0, 1) : 1;
-  if (st.dish === 'ramen') {
+  if (st.look) lookCook(g, S, st, py, heat, flipU, t, dt);
+  else if (st.dish === 'ramen') {
     shadowed(g, 18, 8, () => { g.fillStyle = '#8c949b'; g.beginPath(); g.arc(0, py, S * 0.2, 0, 7); g.fill(); });
     for (const s of [-1, 1]) { g.fillStyle = '#5e656b'; rr(g, s * S * 0.2 - (s > 0 ? 0 : S * 0.05), py - S * 0.018, S * 0.05, S * 0.036, 8); g.fill(); }
     const rim = g.createLinearGradient(-S * 0.2, py - S * 0.2, S * 0.2, py + S * 0.2); rim.addColorStop(0, '#f2f4f6'); rim.addColorStop(0.5, '#9ea6ad'); rim.addColorStop(1, '#e1e5e9');
@@ -949,6 +953,7 @@ function drawPrep(g, S, st) {
   shadowed(g, 20, 8, () => { g.fillStyle = slate; rr(g, -S * 0.42, -S * 0.25, S * 0.84, S * 0.5, 16); g.fill(); });
   g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 2; rr(g, -S * 0.42 + 6, -S * 0.25 + 6, S * 0.84 - 12, S * 0.5 - 12, 12); g.stroke();
   const t = performance.now() / 1000;
+  if (st.look) return lookPrep(g, S, st, t);
   if (st.dish === 'steak') {
     plate(g, S * 0.2);
     const p = st.prog.plate ?? 0;
@@ -1297,4 +1302,121 @@ function drawFireLabel(g, W, H, f) {
   g.textAlign = 'center'; g.font = '900 64px Fredoka, sans-serif'; g.lineWidth = 10; g.strokeStyle = '#2b0000'; g.strokeText('FIRE!', 0, 0); g.fillStyle = '#ff2d2d'; g.fillText('FIRE!', 0, 0);
   g.font = '800 30px Fredoka, sans-serif'; g.lineWidth = 7; g.strokeText('-100', 0, 44); g.fillStyle = '#ff6b6b'; g.fillText('-100', 0, 44);
   g.restore();
+}
+
+// ---------------------------------------------------------------- data-driven stations (dishes with a `look`)
+const CHOPPED = { onion: 'onionBits', tomato: 'tomatoSlice', pork: 'pastor', pineapple: 'pineBits', guanciale: 'guancialeBits', chives: 'chivesBits', chicken: 'chickenBits', beef: 'beefStrips', scallion: 'scallionBits', picanha: 'picanha', picanhaCooked: 'picanhaSlices', salmon: 'salmon', cucumber: 'cucumber', roll: 'makiRow', lobster: 'lobsterBits' };
+const ITEM_SIZE = { roll: 0.2, salmon: 0.16, beef: 0.15, pork: 0.14, chives: 0.16, scallion: 0.16, cucumber: 0.16, lobster: 0.15, picanha: 0.15, picanhaCooked: 0.15, guanciale: 0.13, skewer: 0.15 };
+const seen = (st, id) => st.done.has(id) || st.active === id;
+const cookedness = (st) => { const s = st.steps.filter((x) => x.station === 'stove'); return s.length ? s.filter((x) => st.done.has(x.id)).length / s.length : 0; };
+const at = (g, x, y, fn) => { g.save(); g.translate(x, y); fn(); g.restore(); };
+
+function lookBoard(g, S, st) {
+  const sw = st.steps.filter((s) => s.game === 'swipe'), act = st.steps.find((s) => s.id === st.active);
+  const cur = act?.game === 'swipe' ? act : sw.find((s) => !st.done.has(s.id));
+  // already-cut ingredients wait in little piles on the left; garnish sits on the right
+  sw.filter((s) => st.done.has(s.id)).slice(-3).forEach((s, i) => at(g, -S * 0.29, -S * 0.12 + i * S * 0.12, () => drawFood(g, CHOPPED[s.params.item] ?? s.params.item, S * 0.05, 0, 6)));
+  (st.look.board ?? []).forEach((k, i) => at(g, S * 0.29, -S * 0.1 + i * S * 0.13, () => drawFood(g, k, S * 0.05)));
+  if (act?.station === 'board' && act.params.show) return shadowed(g, 10, 4, () => drawFood(g, act.params.show, S * (ITEM_SIZE[act.params.show] ?? 0.13), 0.2, 8));
+  if (!cur) return;
+  shadowed(g, 10, 4, () => drawFood(g, cur.params.item, S * (ITEM_SIZE[cur.params.item] ?? 0.13)));
+  // each finished cut leaves a seam through the food, on the same line you were shown
+  const n = cur.params.cuts, L = S * 0.26;
+  for (let k = 0; k < n; k++) {
+    if (!st.cutT[`${cur.id}${k}`]) continue;
+    const x = (k - (n - 1) / 2) * L * 0.55, tl = 0.25 * (k % 2 ? -1 : 1), dx = Math.sin(tl) * L / 2, dy = Math.cos(tl) * L / 2;
+    g.lineCap = 'round'; g.strokeStyle = '#b98350'; g.lineWidth = 5; g.beginPath(); g.moveTo(x - dx, -dy); g.lineTo(x + dx, dy); g.stroke();
+    g.strokeStyle = 'rgba(60,30,10,.55)'; g.lineWidth = 1.2; g.stroke();
+  }
+}
+
+function lookCook(g, S, st, py, heat, flipU, t, dt) {
+  const ck = st.look.cook ?? { vessel: 'pan', items: [] }, R = S * 0.17, c = cookedness(st);
+  const steel = (x, y, w, h, r) => { const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, '#5a5d62'); gr.addColorStop(1, '#2a2c30'); g.fillStyle = gr; rr(g, x, y, w, h, r); g.fill(); };
+  // the vessel
+  if (ck.vessel === 'pot') {
+    shadowed(g, 18, 8, () => { g.fillStyle = '#8c949b'; g.beginPath(); g.arc(0, py, S * 0.2, 0, 7); g.fill(); });
+    for (const s of [-1, 1]) { g.fillStyle = '#5e656b'; rr(g, s * S * 0.2 - (s > 0 ? 0 : S * 0.05), py - S * 0.018, S * 0.05, S * 0.036, 8); g.fill(); }
+    const rim = g.createLinearGradient(-S * 0.2, py - S * 0.2, S * 0.2, py + S * 0.2); rim.addColorStop(0, '#f2f4f6'); rim.addColorStop(0.5, '#9ea6ad'); rim.addColorStop(1, '#e1e5e9');
+    g.fillStyle = rim; g.beginPath(); g.arc(0, py, S * 0.2, 0, 7); g.fill();
+    g.fillStyle = ck.liquid ?? '#cfe6ee'; g.beginPath(); g.arc(0, py, S * 0.178, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.ellipse(-S * 0.05, py - S * 0.07, S * 0.09, S * 0.03, -0.5, 0, 7); g.fill();
+    const bub = Math.round(heat * 14);
+    for (let k = 0; k < bub; k++) { const ph = (t * (0.8 + (k % 5) * 0.2) + k * 0.37) % 1, a = k * 2.399, d = ((k * 37) % 100) / 100 * S * 0.15; g.strokeStyle = `rgba(255,255,255,${0.6 * (1 - ph)})`; g.lineWidth = 1.5; g.beginPath(); g.arc(Math.cos(a) * d, py + Math.sin(a) * d, 2 + ph * 6, 0, 7); g.stroke(); }
+    if (heat > 0.5) emit(st, 1, (Math.random() - 0.5) * S * 0.25, py - S * 0.05, 'steam', S * 0.04, LOW ? 4 : 12, dt);
+  } else if (ck.vessel === 'griddle' || ck.vessel === 'grill') {
+    const w = S * 0.56, h = S * 0.4, round = ck.round;
+    if (ck.fire && heat > 0.05) { const gl = g.createRadialGradient(0, py, S * 0.05, 0, py, S * 0.32); gl.addColorStop(0, `rgba(255,140,40,${0.8 * heat})`); gl.addColorStop(1, 'rgba(255,60,0,0)'); g.fillStyle = gl; g.beginPath(); g.arc(0, py, S * 0.32, 0, 7); g.fill(); }
+    shadowed(g, 18, 8, () => { if (round) { g.fillStyle = '#2a2c30'; g.beginPath(); g.arc(0, py, S * 0.22, 0, 7); g.fill(); } else steel(-w / 2, py - h / 2, w, h, 12); });
+    if (ck.vessel === 'grill') { // grate bars over glowing coals
+      g.save(); if (round) { g.beginPath(); g.arc(0, py, S * 0.2, 0, 7); g.clip(); } else { rr(g, -w / 2 + 8, py - h / 2 + 8, w - 16, h - 16, 8); g.clip(); }
+      const coal = g.createRadialGradient(0, py, 4, 0, py, S * 0.3); coal.addColorStop(0, `rgb(${120 + 135 * heat},${40 + 60 * heat},20)`); coal.addColorStop(1, '#1a0c06'); g.fillStyle = coal; g.fillRect(-w, py - h, w * 2, h * 2);
+      g.strokeStyle = '#3a3a3e'; g.lineWidth = S * 0.012; for (let x = -w / 2; x < w / 2; x += S * 0.035) { g.beginPath(); g.moveTo(x, py - h); g.lineTo(x, py + h); g.stroke(); }
+      g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1.5; for (let x = -w / 2; x < w / 2; x += S * 0.035) { g.beginPath(); g.moveTo(x - 2, py - h); g.lineTo(x - 2, py + h); g.stroke(); }
+      g.restore();
+      if (heat > 0.4) emit(st, 1, (Math.random() - 0.5) * S * 0.3, py + (Math.random() - 0.5) * S * 0.2, 'spark', 2, (LOW ? 8 : 24) * heat, dt);
+    } else { g.fillStyle = 'rgba(255,255,255,.05)'; rr(g, -w / 2 + 10, py - h / 2 + 10, w - 20, h * 0.3, 8); g.fill(); g.fillStyle = 'rgba(90,60,30,.25)'; g.fillRect(-w / 2 + 10, py + h / 2 - 22, w - 20, 10); }
+  } else { // pan / comal (a flat disc with no walls)
+    const comal = ck.vessel === 'comal';
+    const handle = g.createLinearGradient(0, py - 10, 0, py + 10); handle.addColorStop(0, '#3a3a3e'); handle.addColorStop(1, '#141416');
+    shadowed(g, 18, 8, () => { g.fillStyle = handle; rr(g, S * 0.16, py - S * 0.022, comal ? S * 0.1 : S * 0.27, S * 0.044, S * 0.022); g.fill(); g.fillStyle = '#18181a'; g.beginPath(); g.arc(0, py, S * (comal ? 0.21 : 0.2), 0, 7); g.fill(); });
+    const base = g.createRadialGradient(-S * 0.05, py - S * 0.06, 2, 0, py, S * 0.18); base.addColorStop(0, comal ? '#4a4038' : '#3b3b40'); base.addColorStop(1, '#151517');
+    g.fillStyle = base; g.beginPath(); g.arc(0, py, S * (comal ? 0.2 : 0.178), 0, 7); g.fill();
+  }
+  // pours land in the vessel while you hold them
+  for (const s of st.steps) if (s.game === 'pour' && s.station === 'stove' && st.active === s.id) { const p = st.prog[s.id] ?? 0; g.globalAlpha = 0.9; g.fillStyle = s.params.color ?? '#d9a066'; g.beginPath(); g.arc(0, py, R * Math.sqrt(clamp(p, 0.05, 1)), 0, 7); g.fill(); g.globalAlpha = 1; }
+  // contents, flipping with the flip step
+  const lift = flipU < 1 ? Math.sin(Math.PI * flipU) * S * 0.2 : 0, sy = flipU < 1 ? Math.cos(Math.PI * flipU) : 1;
+  g.save(); g.translate(0, py - lift); g.scale(1, Math.max(0.08, Math.abs(sy)));
+  for (const it of ck.items ?? []) {
+    if (!seen(st, it.from)) continue;
+    if (it.spread) drawFood(g, it.kind, R * 0.95, c, it.n);
+    else if ((it.n ?? 1) > 1) for (let i = 0; i < it.n; i++) at(g, (i - (it.n - 1) / 2) * R * 0.95, 0, () => drawFood(g, it.kind, R * 0.42, c));
+    else drawFood(g, it.kind, R * 0.85, c);
+  }
+  g.restore();
+  if (heat > 0.3 && (ck.items ?? []).some((it) => seen(st, it.from))) emit(st, 1, (Math.random() - 0.5) * S * 0.2, py - S * 0.04, 'smoke', S * 0.05, LOW ? 3 : 8, dt);
+}
+
+function lookPrep(g, S, st, t) {
+  const pr = st.look.prep, sv = st.look.serve, R = S * 0.2;
+  const vessel = (kind, color) => {
+    if (kind === 'plate') { plate(g, R); if (color) { g.strokeStyle = color; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, R * 0.93, 0, 7); g.stroke(); } }
+    else if (kind === 'bowl' || kind === 'hangiri') {
+      const rim = kind === 'hangiri' ? '#c89a62' : color ?? '#f4f2ea';
+      shadowed(g, 20, 8, () => { g.fillStyle = rim; g.beginPath(); g.arc(0, 0, R * 1.05, 0, 7); g.fill(); });
+      if (kind === 'hangiri') { g.strokeStyle = '#7a5530'; g.lineWidth = 4; g.beginPath(); g.arc(0, 0, R * 1.0, 0, 7); g.stroke(); }
+      const inner = g.createRadialGradient(R * 0.2, R * 0.2, 2, 0, 0, R * 0.92); inner.addColorStop(0, '#ffffff'); inner.addColorStop(1, '#dcd8cf'); g.fillStyle = kind === 'hangiri' ? '#e8d2a8' : inner; g.beginPath(); g.arc(0, 0, R * 0.92, 0, 7); g.fill();
+    } else if (kind === 'basket') {
+      shadowed(g, 20, 8, () => { g.fillStyle = '#c8201a'; rr(g, -R * 1.2, -R, R * 2.4, R * 2, 18); g.fill(); });
+      g.save(); rr(g, -R * 1.08, -R * 0.88, R * 2.16, R * 1.76, 12); g.clip(); g.fillStyle = '#fff'; g.fillRect(-R * 2, -R * 2, R * 4, R * 4); g.fillStyle = '#e63946'; for (let x = -R * 1.2; x < R * 1.2; x += R * 0.24) for (let y = -R; y < R; y += R * 0.24) if (((x + y) / (R * 0.24)) % 2 === 0) g.fillRect(x, y, R * 0.12, R * 0.12); g.restore();
+    } else if (kind === 'board') {
+      shadowed(g, 20, 8, () => { g.fillStyle = '#8a5a2e'; rr(g, -R * 1.35, -R * 0.95, R * 2.7, R * 1.9, 20); g.fill(); });
+      g.fillStyle = TEX.wood; rr(g, -R * 1.3, -R * 0.9, R * 2.6, R * 1.8, 18); g.fill();
+    } else { // slate
+      shadowed(g, 20, 8, () => { g.fillStyle = '#1c1d20'; rr(g, -R * 1.4, -R * 0.75, R * 2.8, R * 1.5, 8); g.fill(); });
+      g.fillStyle = 'rgba(255,255,255,.05)'; rr(g, -R * 1.35, -R * 0.7, R * 2.7, R * 0.3, 6); g.fill();
+    }
+  };
+  // before plating: the prep bowl (whisked eggs, seasoned sushi rice)
+  if (pr && seen(st, pr.from) && !seen(st, pr.until)) {
+    vessel(pr.vessel);
+    g.fillStyle = pr.liquid; g.beginPath(); g.arc(0, 0, R * 0.8, 0, 7); g.fill();
+    if (pr.grains) { seed = 3; for (let k = 0; k < 140; k++) { const a = rnd() * 6.28, d = Math.sqrt(rnd()) * R * 0.78; g.fillStyle = 'rgba(210,205,190,.9)'; g.beginPath(); g.ellipse(Math.cos(a) * d, Math.sin(a) * d, 3, 1.4, a, 0, 7); g.fill(); } }
+    else { const sw = (st.whisk ?? 0) + t; g.strokeStyle = 'rgba(255,240,180,.7)'; g.lineWidth = 2; g.beginPath(); for (let k = 0; k < 30; k++) { const a = k * 0.45 + sw, rr2 = (k / 30) * R * 0.7; g.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2); } g.stroke(); }
+    return;
+  }
+  if (!sv) return;
+  vessel(sv.vessel, sv.color);
+  // layers build up while their step runs; a dish's layers that share a step appear one after another
+  const groups = {}; for (const l of sv.layers) (groups[l[1]] ??= []).push(l);
+  let stack = 0;
+  for (const [kind, stepId, n] of sv.layers) {
+    const grp = groups[stepId], j = grp.findIndex((l) => l[0] === kind), p = st.done.has(stepId) ? 1 : st.prog[stepId] ?? 0;
+    if (p < (j + 0.5) / grp.length && !(grp.length === 1 && p > 0)) continue;
+    g.save(); g.globalAlpha = grp.length === 1 ? clamp(p * 2, 0, 1) : 1;
+    if (sv.vessel === 'basket' || kind.startsWith('bun')) { g.translate(0, -stack * S * 0.006); stack++; } // stacked layers peek out
+    drawFood(g, kind, R * (n ? 0.75 : 0.8), 1, n);
+    g.restore();
+  }
 }

@@ -334,21 +334,32 @@ export function startAmbience(level = 1) {
   const now = ctx.currentTime;
   if (amb) { amb.level = level; amb.out.gain.setTargetAtTime(0.35 * level, now, 0.3); return; }
   const out = ctx.createGain(); out.gain.setValueAtTime(0, now); out.gain.setTargetAtTime(0.35 * level, now, 0.6); out.connect(buses.amb);
-  const far = ctx.createBiquadFilter(); far.type = 'lowpass'; far.frequency.value = 1700; far.connect(out); // distance
+  const far = ctx.createBiquadFilter(); far.type = 'lowpass'; far.frequency.value = 2400; far.connect(out); // distance
+  // a short room echo so the voices sit in a space instead of in your ear
+  const d1 = ctx.createDelay(0.2), d2 = ctx.createDelay(0.2), fb = ctx.createGain(), wet = ctx.createGain(); d1.delayTime.value = 0.037; d2.delayTime.value = 0.071; fb.gain.value = 0.35; wet.gain.value = 0.5;
+  far.connect(d1); d1.connect(d2); d2.connect(fb).connect(d1); d1.connect(wet); d2.connect(wet); wet.connect(out);
   const a = amb = { level, out, srcs: [], timers: new Set() };
   // Room tone: a low wash under the voices.
   const room = ctx.createBufferSource(), rf = ctx.createBiquadFilter(), rg = ctx.createGain();
   room.buffer = noiseBuf; room.loop = true; rf.type = 'lowpass'; rf.frequency.value = 350; rg.gain.value = 0.05;
   room.connect(rf).connect(rg).connect(out); room.start(); a.srcs.push(room);
   // Talkers: a buzzy source through two moving formants, with syllable-shaped loudness and pauses.
-  for (let k = 0; k < 5; k++) {
-    const osc = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), f2g = ctx.createGain(), g = ctx.createGain(), pan = ctx.createStereoPanner();
-    const female = k % 2 === 1, pitch = female ? 180 + Math.random() * 60 : 95 + Math.random() * 40;
+  for (let k = 0; k < 8; k++) {
+    const osc = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), f3 = ctx.createBiquadFilter(), f2g = ctx.createGain(), f3g = ctx.createGain(), g = ctx.createGain(), pan = ctx.createStereoPanner();
+    const female = k % 2 === 1, pitch = female ? 175 + Math.random() * 70 : 90 + Math.random() * 45;
     osc.type = 'sawtooth'; osc.frequency.value = pitch;
-    f1.type = f2.type = 'bandpass'; f1.Q.value = 6; f2.Q.value = 8; f2g.gain.value = 0.5; g.gain.value = 0; pan.pan.value = Math.random() * 1.6 - 0.8;
-    osc.connect(f1).connect(g); osc.connect(f2).connect(f2g).connect(g); g.connect(pan).connect(far);
+    // a slow wobble in pitch: real voices never hold a perfectly steady note
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 4.5 + Math.random() * 2; lg.gain.value = pitch * 0.012; lfo.connect(lg).connect(osc.frequency); lfo.start(); a.srcs.push(lfo);
+    // breath: a little noise through the same mouth shapes
+    const br = ctx.createBufferSource(), brg = ctx.createGain(); br.buffer = noiseBuf; br.loop = true; brg.gain.value = 0.18; br.connect(brg); br.start(Math.random()); a.srcs.push(br);
+    f1.type = f2.type = f3.type = 'bandpass'; f1.Q.value = 4; f2.Q.value = 6; f3.Q.value = 8; f2g.gain.value = 0.55; f3g.gain.value = 0.25; f3.frequency.value = female ? 2900 : 2500;
+    g.gain.value = 0; pan.pan.value = Math.random() * 1.6 - 0.8;
+    for (const src of [osc, brg]) { src.connect(f1); src.connect(f2); src.connect(f3); }
+    f1.connect(g); f2.connect(f2g).connect(g); f3.connect(f3g).connect(g); g.connect(pan).connect(far);
+    // consonants: short hisses between syllables
+    const cs = ctx.createBufferSource(), chp = ctx.createBiquadFilter(), cg = ctx.createGain(); cs.buffer = noiseBuf; cs.loop = true; chp.type = 'highpass'; chp.frequency.value = 3200; cg.gain.value = 0; cs.connect(chp).connect(cg).connect(pan); cs.start(Math.random()); a.srcs.push(cs);
     osc.start(); a.srcs.push(osc);
-    const tk = { osc, f1, f2, g, pitch, fs: female ? 1.15 : 1, vol: 0.25 + Math.random() * 0.1 }; // narrow formants pass little energy, so the source is hot
+    const tk = { osc, f1, f2, g, cg, pitch, fs: female ? 1.15 : 1, vol: (0.16 + Math.random() * 0.08) * (k < 3 ? 1 : 0.6) }; // farther tables are quieter
     later(a, () => talk(a, tk), Math.random() * 2000);
   }
   later(a, () => cutlery(a), 800 + Math.random() * 1500);
@@ -369,13 +380,17 @@ function later(a, fn, ms) { const id = setTimeout(() => { a.timers.delete(id); i
 function talk(a, tk) {
   let t = ctx.currentTime + 0.05; const start = t;
   if (ctx.state === 'running') {
-    const vowels = Object.values(FORMANTS), n = 3 + Math.floor(Math.random() * 10);
+    const vowels = Object.values(FORMANTS), laugh = Math.random() < 0.08, n = laugh ? 4 + Math.floor(Math.random() * 4) : 4 + Math.floor(Math.random() * 14);
+    const question = Math.random() < 0.25;
     for (let k = 0; k < n; k++) {
-      const len = 0.08 + Math.random() * 0.16, [v1, v2] = vowels[Math.floor(Math.random() * vowels.length)];
-      tk.f1.frequency.setTargetAtTime(v1 * tk.fs, t, 0.02); tk.f2.frequency.setTargetAtTime(v2 * tk.fs, t, 0.02);
-      tk.osc.frequency.setTargetAtTime(tk.pitch * (0.85 + Math.random() * 0.35), t, 0.04);
-      tk.g.gain.setTargetAtTime(tk.vol * (0.5 + Math.random() * 0.5), t, 0.015); tk.g.gain.setTargetAtTime(0, t + len * 0.65, 0.025);
-      t += len + (Math.random() < 0.15 ? 0.05 + Math.random() * 0.1 : 0.01);
+      const u = k / Math.max(1, n - 1), len = laugh ? 0.11 : 0.07 + Math.random() * 0.14, [v1, v2] = laugh ? FORMANTS.a : vowels[Math.floor(Math.random() * vowels.length)];
+      // sentence melody: starts up, drifts down, questions lift at the end; a laugh is high and bouncy
+      const contour = laugh ? 1.35 - u * 0.25 : (1.08 - u * 0.2 + (question && u > 0.8 ? 0.3 : 0)) * (0.94 + Math.random() * 0.12);
+      if (!laugh && Math.random() < 0.55) { tk.cg.gain.setTargetAtTime(tk.vol * 0.12, t, 0.005); tk.cg.gain.setTargetAtTime(0, t + 0.035, 0.01); t += 0.035; }
+      tk.f1.frequency.setTargetAtTime(v1 * tk.fs, t, 0.03); tk.f2.frequency.setTargetAtTime(v2 * tk.fs, t, 0.03);
+      tk.osc.frequency.setTargetAtTime(tk.pitch * contour, t, 0.05);
+      tk.g.gain.setTargetAtTime(tk.vol * (laugh ? 0.9 : 0.55 + Math.random() * 0.45), t, 0.02); tk.g.gain.setTargetAtTime(0, t + len * 0.7, 0.03);
+      t += len + (laugh ? 0.06 : Math.random() < 0.12 ? 0.08 + Math.random() * 0.15 : 0.015);
     }
   }
   later(a, () => talk(a, tk), (t - start + 0.3 + Math.random() * 2.2) * 1000);

@@ -36,6 +36,16 @@ const ORDERS = {
   steak: ['A steak. Medium rare. Buttered, salted, seared — perfection or nothing.', "Bring me your finest steak. I'll know if you rush it."],
   ramen: ['Tonkotsu ramen. Rich broth, fresh onions, a perfect egg.', "Ramen. And I mean REAL ramen. Don't disappoint me."],
   pancakes: ['Pancakes. Fluffy, golden, with butter and syrup.', "A stack of pancakes. Simple? Then it'd better be flawless."],
+  burger: ['A smash burger. Crispy edges, melted cheese, nothing fancy.', 'One burger. Double patty. Make it drip.'],
+  tacos: ['Tacos al pastor. Pineapple, onion, cilantro, lime.', 'Three tacos. If the tortillas are cold, I leave.'],
+  carbonara: ['Carbonara. No cream. If I see cream, we are finished.', 'Spaghetti carbonara, the Roman way.'],
+  omelette: ['An omelette. Smooth, pale, barely set inside. Baveuse.', 'Omelette aux fines herbes. No browning. Not one spot.'],
+  souvlaki: ['Souvlaki. Charred, juicy, with proper tzatziki.', 'Pork souvlaki with pita. Opa, as they say.'],
+  butterchicken: ['Butter chicken. Silky, smoky, with warm naan.', 'Murgh makhani. Show me you respect the spices.'],
+  bulgogi: ['Bulgogi. Paper-thin, caramelised, with all the banchan.', 'Beef bulgogi. Sweet, smoky, never chewy.'],
+  picanha: ['Picanha. The fat cap crisp, the inside pink.', 'Carve me picanha. Against the grain, if you know what that means.'],
+  maki: ['Salmon maki. Tight roll, clean cuts, seasoned rice.', 'Maki. Six pieces, all the same. I will measure.'],
+  bisque: ['Lobster bisque. Velvet. Deep. Worth the price.', 'The bisque. If it is not the best I have had, do not bother.'],
 };
 export function criticLines(critic, restaurantName, dish) {
   return [`Ah, the chef of ${restaurantName}! I am ${critic.name}.`, critic.expects, pick(['I have eaten at every restaurant in this city.', 'My reviews have closed better kitchens than this.', "Let's see what this place is made of."]), pick(ORDERS[dish])];
