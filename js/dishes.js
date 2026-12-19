@@ -4,7 +4,7 @@
 //   look.prep   — a bowl at the pass before plating (whisked eggs, sushi rice)
 //   look.cook   — vessel on the stove and what's in it (each item shown from step `from` on), liquid = pot contents
 //   look.serve  — vessel at the pass and the layers [kind, step, count] that build up during that step
-// `plated` is the same dish in 3D, carried out to the critic (world3d.js builds it).
+// `plated` describes the finished dish; world2d.js draws it on the plate from `look.serve`.
 const s = (id, game, station, label, hint, params = {}) => ({ id, game, station, label, hint, params });
 const CUT = 'Press, drag, let go to chop', CUTS = 'Press, drag, let go on each line', TYPE5 = 'Type 5 food words';
 

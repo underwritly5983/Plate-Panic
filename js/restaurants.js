@@ -1,5 +1,5 @@
-// Every restaurant: its look (3D palette + style), its song, its chef and its critic.
-// style picks the props world3d builds; colors are hex ints.
+// Every restaurant: its look (palette + style), its song, its chef and its critic.
+// style picks the props world2d draws; colors are hex ints. body: round | slim | tall | muscle | chap.
 
 const R = (id, name, flag, icon, country, style, look, chef, critic) => ({ id, name, flag, icon, country, style, song: id, look, chef, critic });
 const person = (name, voice, skin, hair, coat, extra = {}) => ({ name, voice, skin, hair, coat, ...extra });
@@ -28,8 +28,8 @@ export const RESTAURANTS = [
   R('bistro', 'Chez Fourchette', '🇫🇷', '🥐', 'France', 'bistro',
     { walls: [0x9b2226, 0x5c1418], floor: 'wood', trim: 0xf2e8cf, accent: 0x9b2226, light: 0xffe0b0, sky: 0xa8dadc },
     person('Amélie', { pitch: 340, vowel: 'e', wave: 'triangle' }, 0xffe0bd, 0x8b4513, 0xffffff, { hat: 'toque', hairdo: 'bob' }),
-    person('Monsieur Gaston', { pitch: 110, vowel: 'o', wave: 'sawtooth' }, 0xffdbac, 0x222222, 0x111111,
-      { hat: 'beret', monocle: true, mustache: true, expects: 'Elegance and butter. Lots of butter.', strict: 1 })),
+    person('Monsieur Gaston', { pitch: 110, vowel: 'o', wave: 'sawtooth' }, 0xffdbac, 0xd9d9d9, 0x3b1f2b,
+      { hat: 'beret', monocle: true, mustache: true, body: 'chap', bowtie: true, expects: 'Elegance and butter. Lots of butter.', strict: 1 })),
   R('trattoria', 'Trattoria Nonna', '🇮🇹', '🍝', 'Italy', 'trattoria',
     { walls: [0xf2cc8f, 0xb5835a], floor: 'terracotta', trim: 0x386641, accent: 0xbc4749, light: 0xffe6b8, sky: 0x90e0ef },
     person('Marco', { pitch: 135, vowel: 'a', wave: 'square' }, 0xe0ac69, 0x3b2314, 0xffffff, { hat: 'toque', mustache: true }),
@@ -38,8 +38,8 @@ export const RESTAURANTS = [
   R('curry', 'Masala House', '🇮🇳', '🍛', 'India', 'curry',
     { walls: [0xe76f51, 0x8a3b2a], floor: 'tile', trim: 0xf4a261, accent: 0x2a9d8f, light: 0xffd9a0, sky: 0xf4a261 },
     person('Priya', { pitch: 350, vowel: 'i', wave: 'triangle' }, 0x8d5524, 0x111111, 0xf4a261, { hairdo: 'long' }),
-    person('Mr. Kapoor', { pitch: 115, vowel: 'a', wave: 'sawtooth' }, 0x9c6644, 0x222222, 0x264653,
-      { mustache: true, glasses: true, expects: 'Spice balance is everything.', strict: 1 })),
+    person('Mr. Kapoor', { pitch: 95, vowel: 'o', wave: 'sawtooth' }, 0x9c6644, 0x222222, 0x264653,
+      { mustache: true, body: 'muscle', expects: 'Spice balance is everything.', strict: 1 })),
   R('kbbq', 'Seoul Grill', '🇰🇷', '🥩', 'South Korea', 'kbbq',
     { walls: [0x3d405b, 0x23253a], floor: 'wood', trim: 0xf2cc8f, accent: 0xe07a5f, light: 0xfff0d6, sky: 0x81b29a },
     person('Min-jun', { pitch: 160, vowel: 'u', wave: 'square' }, 0xf3d2b3, 0x111111, 0x111111, { hat: 'cap' }),

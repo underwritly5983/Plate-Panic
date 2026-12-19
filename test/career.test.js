@@ -55,3 +55,20 @@ test('settings keep low graphics, the freestyle dish and a best score per restau
   const bad = parseStore(JSON.stringify({ low: 'yes', freeDish: 'pizza' }));
   assert.equal(bad.low, false); assert.equal(bad.freeDish, 'burger');
 });
+
+test('food fight settings: defaults, valid values kept, junk rejected', async () => {
+  const { parseStore } = await import('../js/settings.js');
+  const { FIGHT_LEVELS, GLOVES } = await import('../js/fight.js');
+  const mem = (data) => JSON.stringify(data);
+  const d = parseStore(mem({}));
+  assert.equal(d.freeMode, 'cook'); assert.equal(d.fightDiff, 'easy'); assert.equal(d.gloves, 'red');
+  const ok = parseStore(mem({ freeMode: 'fight', fightDiff: 'hard', gloves: 'gold' }));
+  assert.deepEqual([ok.freeMode, ok.fightDiff, ok.gloves], ['fight', 'hard', 'gold']);
+  const bad = parseStore(mem({ freeMode: 'box', fightDiff: 'insane', gloves: 'plaid' }));
+  assert.deepEqual([bad.freeMode, bad.fightDiff, bad.gloves], ['cook', 'easy', 'red']);
+  // each level has its own critic, harder hits and more slaps to win
+  assert.deepEqual(Object.values(FIGHT_LEVELS).map((l) => [l.restaurant, l.hits]), [['burger', 10], ['bistro', 15], ['curry', 20]]);
+  assert.ok(FIGHT_LEVELS.easy.dmg < FIGHT_LEVELS.normal.dmg && FIGHT_LEVELS.normal.dmg < FIGHT_LEVELS.hard.dmg);
+  assert.ok(FIGHT_LEVELS.easy.size < FIGHT_LEVELS.hard.size);
+  assert.ok(Object.keys(GLOVES).length >= 4);
+});

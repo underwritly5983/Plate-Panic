@@ -151,3 +151,9 @@ body:not(.in-menu) #menu3d, body:not(.in-menu) #menuShade { display: none; }
 #difficulties .lv { font: 800 12px Nunito, sans-serif; padding: 3px 8px; border-radius: 99px; margin-right: 8px; background: rgba(255,255,255,.16); white-space: nowrap; }
 #difficulties .pay { color: #ffd166; }
 #dishList .chip { font-size: 15px; }
+
+/* chef panel shows in every mode; freestyle-only parts hide outside it */
+#freestyle:not(.free) .freeOnly { display: none; }
+#freestyle.fight #cookOpts, #freestyle:not(.fight) #fightOpts { display: none; }
+#chefPitch { flex: 1; accent-color: #ffb86b; }
+.glove { width: 34px; height: 34px; padding: 0; border-radius: 50%; }

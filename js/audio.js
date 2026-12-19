@@ -452,6 +452,14 @@ export function sfx(name) {
   else if (name === 'tick') clockClick(b, t, 2100, 1);
   else if (name === 'tock') clockClick(b, t, 1500, 1);
   else if (name === 'tickUrgent') { clockClick(b, t, 2600, 1.8); clockClick(b, t + 0.012, 2600, 0.8); }
+  // food fight
+  else if (name === 'punch') { noise(b, t, 0.09, 0.55, 1400, 'lowpass'); hit(b, t, 160, 60, 0.12, 0.5); }
+  else if (name === 'slapMiss') noise(b, t, 0.16, 0.18, 1600, 'bandpass');
+  else if (name === 'block') { hit(b, t, 900, 500, 0.08, 0.3, 'square'); noise(b, t, 0.05, 0.3, 3000); }
+  else if (name === 'ouch') { hit(b, t, 220, 90, 0.18, 0.5, 'sawtooth'); noise(b, t, 0.1, 0.4, 900, 'lowpass'); }
+  else if (name === 'bell') { for (let i = 0; i < 3; i++) { tone(b, 'sine', 1180, t + i * 0.28, 0.9, 0.3, 6000); tone(b, 'sine', 2950, t + i * 0.28, 0.5, 0.08, 8000); } }
+  else if (name === 'cheer') { noise(b, t, 1.4, 0.32, 1200, 'bandpass', 0.6, undefined, 0.15); noise(b, t + 0.1, 1.2, 0.2, 2400, 'bandpass', 0.8, undefined, 0.2); }
+  else if (name === 'ooh') { for (let i = 0; i < 6; i++) tone(b, 'sawtooth', 180 + i * 37, t, 0.7, 0.03, 700, 0.12); }
 }
 // Mechanical clock: a sharp noise transient, a short ring and a little body thump.
 function clockClick(b, t, freq, loud) {

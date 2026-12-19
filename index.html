@@ -4,14 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Plate Panic</title>
-  <meta name="claude:search" content="Plate Panic, a first-person cooking game in the browser. Ten 3D restaurants from a US burger joint, a Mexican food truck and a Japanese sushi bar to a fine-dining room, each with its own critic, chef, music and talking voices. Shake hands, then cook steak, ramen or pancakes in quick minigames before the clock runs out. Earn coins by grade and spend them in a daily shop on knife skins, cursor trails, chef attire and restaurant atmospheres. Freestyle mode lets you name and style your own chef and pick any restaurant.">
+  <meta name="claude:search" content="Plate Panic, a hand-drawn 2D cooking game in the browser. Ten illustrated restaurants from a US burger joint, a Mexican food truck and a Japanese sushi bar to a fine-dining room, each with its own critic, chef, music and talking voices. Shake hands, then cook steak, ramen or pancakes in quick minigames before the clock runs out. Earn coins by grade and spend them in a daily shop on knife skins, cursor trails, chef attire and restaurant atmospheres. Freestyle mode lets you cook any dish in any restaurant, or start a Food Fight: box an angry critic in a top-down ring.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">
-    { "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/" } }
-  </script>
 </head>
 <body class="in-menu">
   <div id="stage">
@@ -48,13 +45,28 @@
     <aside id="freestyle" hidden>
       <h2>🎨 Your chef</h2>
       <label class="field">🏷️ Name <input id="chefName" maxlength="16" autocomplete="off" spellcheck="false"></label>
-      <label class="field">👕 Coat color <input type="color" id="chefCoat"></label>
+      <label class="field freeOnly">👕 Coat color <input type="color" id="chefCoat"></label>
+      <label class="field">🎚️ Voice pitch <input type="range" id="chefPitch" min="80" max="600" step="10"> <span id="pitchVal"></span></label>
+      <div class="field">🔊 Voice sound <span id="vowels" class="chips" role="radiogroup" aria-label="Voice sound"></span> <button id="voiceTest" class="chip" type="button">▶ Hear it</button></div>
+      <div class="freeOnly">
+      <h2>🎮 Mode</h2>
+      <div id="freeMode" class="chips" role="radiogroup" aria-label="Freestyle mode"><button class="chip" role="radio" data-v="cook">🍳 Cook</button><button class="chip" role="radio" data-v="fight">🥊 Food Fight</button></div>
+      <div id="fightOpts">
+        <h2>😤 Pick your critic</h2>
+        <div id="fightDiff" class="chips" role="radiogroup" aria-label="Fight difficulty"></div>
+        <h2>🥊 Gloves</h2>
+        <div id="gloveList" class="chips" role="radiogroup" aria-label="Glove color"></div>
+        <p class="hint">Mouse aims · W A S D move · Shift runs · E slaps · F blocks (a block dizzies him)</p>
+      </div>
+      <div id="cookOpts">
       <h2>🍳 What to cook</h2>
       <div id="dishList" class="chips" role="radiogroup" aria-label="Dish"></div>
       <h2>🍽️ Restaurant</h2>
       <div class="restWrap">
         <div id="restList" role="radiogroup" aria-label="Restaurant"></div>
         <div id="previewBox"><canvas id="previewCanvas"></canvas><b id="previewName"></b><small id="previewCritic"></small><p class="hint">Hover a restaurant to look around</p></div>
+      </div>
+      </div>
       </div>
     </aside>
 
@@ -95,7 +107,7 @@
 
     <div id="flash"></div>
     <div id="fade"></div>
-    <p id="loadErr" hidden>Couldn't load the 3D engine. Check your internet connection and reload.</p>
+    <p id="loadErr" hidden>Couldn't load the game. Check your internet connection and reload.</p>
   </div>
   <script type="module" src="js/main.js"></script>
 </body>

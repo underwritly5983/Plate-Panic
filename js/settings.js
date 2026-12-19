@@ -7,7 +7,7 @@ const SONG_CHOICES = ['auto', 'menu', ...RESTAURANTS.map((x) => x.id)];
 export const VOWELS = ['a', 'e', 'i', 'o', 'u'];
 
 const KEY = 'platepanic.v1';
-export const DEFAULTS = { theme: 'light', flashing: true, scene: 'blossom', song: 'auto', coins: 0, owned: DEFAULT_OWNED, equipped: DEFAULT_EQUIPPED, freeRestaurant: 'bistro', freeDish: 'burger', low: false,
+export const DEFAULTS = { theme: 'light', flashing: true, scene: 'blossom', song: 'auto', coins: 0, owned: DEFAULT_OWNED, equipped: DEFAULT_EQUIPPED, freeRestaurant: 'bistro', freeDish: 'burger', low: false, freeMode: 'cook', fightDiff: 'easy', gloves: 'red',
   chef: { name: 'Chef', pitch: 220, vowel: 'a', coat: '#ffffff' }, barStyle: 'scene', volume: 0.7, best: {} };
 
 const VALID = {
@@ -19,6 +19,9 @@ const VALID = {
   freeRestaurant: (v) => RESTAURANTS.some((x) => x.id === v),
   freeDish: (v) => typeof v === 'string' && Object.hasOwn(DISHES, v),
   low: (v) => typeof v === 'boolean',
+  freeMode: (v) => v === 'cook' || v === 'fight',
+  fightDiff: (v) => ['easy', 'normal', 'hard'].includes(v),
+  gloves: (v) => ['red', 'blue', 'gold', 'teal', 'pink', 'black'].includes(v), // keys of fight.js GLOVES
   barStyle: (v) => BAR_STYLES.includes(v),
   volume: (v) => typeof v === 'number' && v >= 0 && v <= 1,
 };
