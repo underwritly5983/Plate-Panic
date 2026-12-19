@@ -3,7 +3,7 @@ import { DIFFICULTIES, SCENES, SCENE_LABELS, BAR_STYLES, CUSTOMERS } from './con
 import { loadStore, saveStore, sanitizeName, VOWELS } from './settings.js';
 import { speedScore, totalScore, gradeFor } from './scoring.js';
 import { DISHES, DISH_IDS } from './dishes.js';
-import { initAudio, playSong, setIntensity, setVolume, startAmbience, stopAmbience, sfx, previewVoice } from './audio.js';
+import { initAudio, playSong, setIntensity, setVolume, sfx, previewVoice } from './audio.js';
 import { runFight, FIGHT_LEVELS, GLOVES } from './fight.js';
 import { say, barClass, criticLines, chefReply, verdictLines } from './dialogue.js';
 import { runCounter } from './counter.js';
@@ -29,7 +29,9 @@ $('special').textContent = `📅 ${DAYS[day]} special: ${DISHES[SPECIAL].icon} $
 
 const restId = () => (mode === 'freestyle' ? store.freeRestaurant : mode ?? 'burger');
 const diffNow = () => (mode === 'freestyle' ? DIFFICULTIES.freestyle : diffFor(restaurantFor(restId())));
-const songFor = (where) => (store.song !== 'auto' ? store.song : where === 'menu' ? 'menu' : restId());
+// some places get a genre instead of their country's style: lofi menu, rock diner, hip hop grill
+const GENRE = { menu: 'lofi', burger: 'rock', kbbq: 'hiphop', fight: 'rock' };
+const songFor = (where) => { if (store.song !== 'auto') return store.song; const k = where === 'menu' || where === 'fight' ? where : restId(); return GENRE[k] ?? k; };
 const hexNum = (css) => parseInt(css.slice(1), 16);
 // The chef you play: each restaurant has its own (wearing the attire you equipped for its tier); Freestyle is yours to style.
 function chefFor(rest) {
@@ -217,6 +219,9 @@ addEventListener('pointerdown', async () => {
   if (await initAudio()) { setVolume(store.volume); playSong(songFor(busy ? 'round' : 'menu'), busy ? diffNow().bpm : 100); if (!busy) setIntensity('menu'); }
 }, { capture: true });
 
+// a tiny tick when the pointer moves onto a button (once per button, not on every pixel)
+let hoverEl = null;
+document.addEventListener('pointerover', (e) => { const b = e.target.closest?.('button, .chip, .rest, [role=radio], select, input[type=checkbox]'); if (b && b !== hoverEl && !b.disabled) sfx('hover'); hoverEl = b; });
 $('playBtn').onclick = () => { if (mode && !busy) safeRound(); };
 $('againBtn').onclick = () => { if (busy) return; $('results').hidden = true; lastWorld?.dispose(); lastWorld = null; safeRound(); };
 
@@ -234,7 +239,7 @@ async function safeRound() {
 $('menuBtn').onclick = () => { $('results').hidden = true; lastWorld?.dispose(); lastWorld = null; toMenu(); };
 
 function toMenu() {
-  stopAmbience(); panel('menu'); document.body.classList.add('in-menu'); rebuildMenuWorld();
+  panel('menu'); document.body.classList.add('in-menu'); rebuildMenuWorld();
   setIntensity('menu'); playSong(songFor('menu'), 100); showBest(); showCoins();
 }
 
@@ -251,7 +256,7 @@ async function playRound() {
   menuWorld?.dispose(); menuWorld = null; menuRest = null; // one big WebGL scene at a time
   const rest = restaurantFor(restId()), critic = rest.critic, chef = chefFor(rest), free = mode === 'freestyle';
   const bar = barClass(store.barStyle, store.scene), diff = diffNow(), crowd = CUSTOMERS[free ? 'freestyle' : rest.tier];
-  playSong(songFor('round'), diff.bpm); setIntensity('walk'); startAmbience(crowd);
+  playSong(songFor('round'), diff.bpm); setIntensity('walk');
   const world = createWorld($('c3d'), { scene: store.scene, shade: store.theme, customers: crowd, restaurant: rest.id, mood: itemById(store.equipped.atmosphere).mood, coat: hexNum(chef.coat), low: store.low });
   world.setVisible(true);
   await fade(false);
@@ -299,7 +304,7 @@ async function playFight() {
   for (const p of ['menu', 'settings', 'shop', 'freestyle']) $(p).hidden = true;
   document.body.classList.remove('in-menu'); stopPreview();
   menuWorld?.dispose(); menuWorld = null; menuRest = null;
-  playSong(store.song !== 'auto' ? store.song : rest.id, 150); setIntensity('walk'); startAmbience(CUSTOMERS.freestyle);
+  playSong(songFor('fight'), 150); setIntensity('walk');
   const world = createWorld($('c3d'), { scene: store.scene, shade: store.theme, customers: 6, restaurant: rest.id, coat: hexNum(chef.coat), low: store.low, chefName: chef.name });
   world.setVisible(true);
   await fade(false);
@@ -314,7 +319,7 @@ async function playFight() {
   const fightP = runFight($('c2d'), { chef: { name: chef.name, skin: 0xf1c27d, hair: 0x3b2314, coat: hexNum(chef.coat), hat: 'toque' }, critic, level, gloves: GLOVES[store.gloves], low: store.low, flashing: store.flashing });
   await fade(false);
   const r = await fightP;
-  await fade(true); $('c2d').hidden = true; stopAmbience();
+  await fade(true); $('c2d').hidden = true;
   const earned = r.won ? { easy: 20, normal: 35, hard: 50 }[level] : 0; store.coins += earned; saveStore(store);
   $('resGrade').textContent = r.won ? 'K.O.' : 'L'; $('resLine').textContent = r.won ? `${critic.name} is down for the count!` : 'Bro... you got cooked.';
   $('resScore').textContent = `${r.hits} / ${r.needed} slaps landed · ${r.hp} HP left`;

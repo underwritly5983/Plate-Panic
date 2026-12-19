@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clockFor, SONGS, SONG_IDS, SONG_LABELS, FORMANTS, INST, playSong, blip, previewVoice, sfx, startAmbience, stopAmbience } from '../js/audio.js';
+import { clockFor, SONGS, SONG_IDS, SONG_LABELS, FORMANTS, INST, playSong, blip, previewVoice, sfx } from '../js/audio.js';
 
 test('clockFor uses the audio clock only while the context is running', () => {
   const page = () => 42;
@@ -10,8 +10,8 @@ test('clockFor uses the audio clock only while the context is running', () => {
   assert.equal(clockFor(null, page), 42);
 });
 
-test('song list has the menu song plus the 10 restaurant songs, each defined and labelled', () => {
-  const want = ['menu', 'burger', 'taco', 'sushi', 'michelin', 'bistro', 'trattoria', 'curry', 'kbbq', 'taverna', 'churrasco'];
+test('song list: menu, the 10 restaurant songs and the rock, lofi and hip hop tracks, each defined and labelled', () => {
+  const want = ['menu', 'burger', 'taco', 'sushi', 'michelin', 'bistro', 'trattoria', 'curry', 'kbbq', 'taverna', 'churrasco', 'rock', 'lofi', 'hiphop'];
   assert.deepEqual([...SONG_IDS].sort(), [...want].sort());
   for (const id of SONG_IDS) {
     assert.ok(SONGS[id], id);
@@ -43,5 +43,9 @@ test('FORMANTS has a/e/i/o/u with two ascending frequencies', () => {
 test('audio calls are safe before initAudio', () => {
   playSong('nope', 120); playSong('sushi', 100);
   blip({ pitch: 300, vowel: 'e' }); previewVoice({ pitch: 120, vowel: 'o' });
-  sfx('tick'); startAmbience(); stopAmbience();
+  sfx('tick');
+});
+
+test('composed tunes have exactly one note per hit in the lead pattern', () => {
+  for (const id of ['rock', 'lofi', 'hiphop']) { const L = SONGS[id].lead; assert.equal(L.mel.length, [...L.pat].filter((c) => c === 'x').length, id); }
 });

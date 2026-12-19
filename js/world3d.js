@@ -76,11 +76,14 @@ const stripes = (a, b) => canvasTex(128, 64, (g, w, h) => { for (let i = 0; i < 
 
 // ---------- toon characters
 const gradientMap = (() => { const d = new Uint8Array([90, 170, 255]); const t = new THREE.DataTexture(d, 3, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
-const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap });
+// people use a flatter, motion-graphics look: two close tones and no outlines (props keep the toon + ink style)
+const softMap = (() => { const d = new Uint8Array([205, 255]); const t = new THREE.DataTexture(d, 2, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+let flatPeople = false;
+const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap: flatPeople ? softMap : gradientMap });
 const OUTLINE = new THREE.MeshBasicMaterial({ color: 0x1b1420, side: THREE.BackSide });
 function part(geo, mat, x = 0, y = 0, z = 0, outline = 0.03) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true;
-  if (outline) { const o = new THREE.Mesh(geo, OUTLINE); o.scale.setScalar(1 + outline); m.add(o); }
+  if (outline && !flatPeople) { const o = new THREE.Mesh(geo, OUTLINE); o.scale.setScalar(1 + outline); m.add(o); }
   return m;
 }
 const sph = (r) => new THREE.SphereGeometry(r, 32, 24);
@@ -90,7 +93,11 @@ const SKINS = [0xf3c9a4, 0xe0a57a, 0xb97a52, 0x8a5a3c, 0xffd9b8];
 const HAIRS = [0x2b1d14, 0x6b3e1f, 0xd9a441, 0x1a1a1a, 0xb83a2a, 0x9a9a9a];
 const OUTFITS = [0x3d6fb6, 0x6aa84f, 0xd9534f, 0x8e6cc4, 0xf0ad4e, 0x2a9d8f, 0xe76f9a];
 
-function makePerson({ skin, hair, outfit, critic = false, seed = 1, look = {} }) {
+function makePerson(opts) {
+  flatPeople = true;
+  try { return buildPerson(opts); } finally { flatPeople = false; }
+}
+function buildPerson({ skin, hair, outfit, critic = false, seed = 1, look = {} }) {
   rngSeed = seed * 7919 + 11;
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skinM = toon(skin), outfitM = toon(outfit), pants = toon(critic ? 0x23232f : 0x3a3f4a);

@@ -1,4 +1,4 @@
-// Original synth music: a step sequencer per song, restaurant ambience, talking blips and SFX.
+// Original synth music: a step sequencer per song, the critic's talking blips and SFX.
 // Beat times come from the same clock, so rhythm notes line up with the music.
 
 // ---------- instruments
@@ -28,6 +28,11 @@ export const INST = {
   supersaw:  { osc: [['sawtooth', 1, -12, 0.35], ['sawtooth', 1, 12, 0.35], ['square', 0.5, 0, 0.2]], a: 0.01, d: 0.2, s: 0.4, r: 0.12, lp: 2600, fe: 1.6, fd: 0.1, lvl: 0.6 },
   bouzouki:  { osc: [['sawtooth', 1, 0, 0.6], ['sawtooth', 2, 3, 0.25], ['square', 1, -3, 0.15]], a: 0.001, d: 0.16, s: 0.08, r: 0.08, lp: 4000, q: 5, fe: 1.2, fd: 0.04, lvl: 0.6 },
   nylon:     { osc: [['triangle', 1, 0, 1], ['sine', 2, 0, 0.25]], a: 0.003, d: 0.35, s: 0.1, r: 0.15, lp: 1800, strum: 0.02 },
+  guitar:    { osc: [['sawtooth', 1, -9, 0.5], ['square', 1, 9, 0.4], ['sawtooth', 0.5, 0, 0.3]], a: 0.002, d: 0.12, s: 0.35, r: 0.05, lp: 1900, q: 2.5, fe: 2, fd: 0.04, lvl: 0.75 },
+  leadGuitar:{ osc: [['sawtooth', 1, 0, 0.7], ['square', 1, 6, 0.3]], a: 0.01, d: 0.3, s: 0.75, r: 0.1, lp: 2800, q: 3, vib: [6, 18], bend: -1, bendT: 0.05, lvl: 0.5 },
+  rockBass:  { osc: [['sawtooth', 1, 0, 0.6], ['triangle', 1, 0, 0.5]], a: 0.003, d: 0.15, s: 0.55, r: 0.05, lp: 650, q: 2 },
+  sub808:    { osc: [['sine', 1, 0, 1], ['triangle', 1, 0, 0.15]], a: 0.003, d: 0.7, s: 0.6, r: 0.25, lp: 420, bend: 3, bendT: 0.05, lvl: 1.4 },
+  lofiKeys:  { osc: [['sine', 1, 0, 1], ['triangle', 1, -6, 0.3], ['sine', 2, 4, 0.1]], a: 0.01, d: 0.8, s: 0.4, r: 0.6, lp: 1500, vib: [0.7, 9] },
   flute:     { osc: [['sine', 1, 0, 1], ['triangle', 2, 0, 0.08]], a: 0.06, d: 0.5, s: 0.8, r: 0.12, lp: 3000, vib: [5, 12] },
 };
 
@@ -103,12 +108,34 @@ export const SONGS = {
     bass: { inst: 'upright', pat: '1-----5-1-----5-', oct: -12 },
     lead: { inst: 'flute', pat: 'x---..x.x---....x-x-x---x-------', mode: 'walk', oct: 12 },
     drums: [['rim', 'x..x..x...x..x..'], ['shaker', 'oxoooxoooxoooxoo'], ['softKick', 'x.......x.......']] },
+  rock: { root: 52, steps: 16, scale: [0, 3, 5, 7, 10, 12],
+    chords: [[0, 7, 12], [-4, 3, 8], [3, 10, 15], [-2, 5, 10]],
+    comp: { inst: 'guitar', pat: 'x.x.x.x.x.x.x.x.', oct: 0 },
+    bass: { inst: 'rockBass', pat: '1.1.1.1.1.1.1.1.', oct: -12 },
+    lead: { inst: 'leadGuitar', oct: 12, pat: 'x.x.x-x.x.x.x---' + 'x.x.x-x.x-------' + 'x.x.x-x.x.x.x---' + 'x.x.x.x-x-x-x---',
+      mel: [12, 15, 17, 19, 17, 15, 12, 20, 19, 15, 12, 15, 15, 19, 22, 19, 15, 19, 22, 22, 19, 17, 14, 17, 14, 10] },
+    drums: [['kick', 'x.......x.x.....'], ['snare', '....x.......x...'], ['hat', 'x.x.x.x.x.x.x.x.'], ['crash', 'x' + '.'.repeat(63)]], mix: { pad: 1.2 } },
+  lofi: { root: 53, steps: 16, swing: 0.3, scale: MAJ,
+    chords: [[0, 4, 7, 11], [-1, 2, 6, 9], [-3, 0, 4, 7], [-5, -1, 2, 6]],
+    comp: { inst: 'lofiKeys', pat: 'x-------..x-----', oct: 0 },
+    bass: { inst: 'upright', pat: '1.....1.5.......', oct: -12 },
+    lead: { inst: 'vibes', oct: 12, pat: '..x.x.x-----....' + '..x.x.x---x-----' + '..x.x.x-----....' + '..x.x.x---x.x---',
+      mel: [16, 14, 12, 14, 12, 11, 7, 12, 9, 7, 9, 11, 14, 11, 7] },
+    drums: [['softKick', 'x.......x.x.....'], ['snare', '....x.......x...'], ['hat', 'x.x.x.x.x.x.x.x.'], ['crackle', 'xxxxxxxxxxxxxxxx']], mix: { drums: 0.55, lead: 0.7 } },
+  hiphop: { root: 48, steps: 16, swing: 0.18, swingUnit: 1, scale: HARM_MIN,
+    chords: [[0, 3, 7, 10], [5, 8, 12, 15], [-4, 0, 3, 7], [-5, -1, 2, 5]],
+    comp: { inst: 'piano', pat: 'x.....x...x.....', oct: 0 },
+    bass: { inst: 'sub808', pat: '1.....1...1..o..', oct: -24 },
+    lead: { inst: 'bell', oct: 12, pat: 'x.x...x.x.x.....' + 'x.x...x.x.x.....' + 'x.x...x.x.x.....' + 'x.x.x.x.x---....',
+      mel: [15, 14, 12, 10, 12, 20, 17, 15, 12, 15, 15, 14, 12, 10, 7, 11, 14, 17, 14, 11] },
+    drums: [['kick', 'x......x..x.....'], ['snare', '....x.......x...'], ['hat', 'x.x.x.x.x.x.x.x.']], mix: { lead: 0.8 } },
 };
 export const SONG_IDS = Object.keys(SONGS);
 export const SONG_LABELS = {
   menu: 'Lounge Jazz', burger: 'American Diner', taco: 'Mexican Food Truck', sushi: 'Japanese Sushi Bar',
   michelin: 'Fine Dining', bistro: 'French Bistro', trattoria: 'Italian Trattoria', curry: 'Indian Curry House',
   kbbq: 'Korean BBQ', taverna: 'Greek Taverna', churrasco: 'Brazilian Churrascaria',
+  rock: 'Kitchen Rock', lofi: 'Lofi Simmer', hiphop: 'Boom Bap Grill',
 };
 
 // Two formants per vowel (Hz), used by talking blips and background chatter.
@@ -120,7 +147,6 @@ const LAYERS = ['pad', 'bass', 'drums', 'lead'], LOOKAHEAD = 0.15, FADE = 0.4;
 
 let ctx = null, master = null, buses = null, noiseBuf = null, timerId = null;
 let cur = null, pending = null, bpm = 100, t0 = 0;
-let amb = null, ambPending = null;
 
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 const makeRand = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -130,12 +156,11 @@ export async function initAudio() {
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain(); master.gain.value = 0.49; master.connect(ctx.destination);
-    buses = ['pad', 'bass', 'drums', 'lead', 'sfx', 'amb'].reduce((o, k) => { const g = ctx.createGain(); g.connect(master); o[k] = g; return o; }, {});
+    buses = ['pad', 'bass', 'drums', 'lead', 'sfx'].reduce((o, k) => { const g = ctx.createGain(); g.connect(master); o[k] = g; return o; }, {});
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     timerId = setInterval(schedule, 25); // the only scheduler; it plays whatever `cur` is
     if (pending) { const [id, b] = pending; pending = null; playSong(id, b); }
-    if (ambPending != null) { const l = ambPending; ambPending = null; startAmbience(l); }
     await ctx.resume();
     return true;
   } catch { ctx = null; clearInterval(timerId); return false; }
@@ -194,6 +219,12 @@ export function nextBeatTimes(n, leadIn = 0.8) {
   return Array.from({ length: n }, (_, i) => t0 + (k + i) * beat);
 }
 
+// Where we are in the song's beat right now: b = beats since the song started.
+export const beatPos = (at = audioNow()) => (at - t0) / (60 / bpm);
+export const beatLen = () => 60 / bpm;
+// How close a moment is to the beat grid (sub = 2: on 8th notes): 1 right on it, 0 exactly between.
+export const onGrid = (at = audioNow(), sub = 2) => { const x = beatPos(at) * sub; return 1 - 2 * Math.abs(x - Math.round(x)); };
+
 function schedule() {
   if (!cur || ctx.state !== 'running') return;
   const now = ctx.currentTime, sd = stepDur();
@@ -206,6 +237,7 @@ function schedule() {
 
 function buildPhrase(def, rnd) {
   const L = def.lead; if (!L || L.mode === 'arp') return null;
+  if (L.mel) { let k = 0; return [...L.pat].map((c) => (c === 'x' ? k++ % L.mel.length : null)); } // composed tune: one note per 'x'
   const n = def.scale.length; let idx = Math.floor(n / 2);
   return [...L.pat].map((c) => {
     if (c !== 'x') return null;
@@ -250,8 +282,8 @@ function playStep(c, i, t) {
       const up = [...chord, ...chord.map((n) => n + 12)], seq = up.concat(up.slice(1, -1).reverse());
       notes = [seq[c.arp++ % seq.length]];
     } else {
-      let n = d.scale[c.phrase[pi]];
-      if (s % 4 === 0) n = snap(n, chord);
+      let n = L.mel ? L.mel[c.phrase[pi]] : d.scale[c.phrase[pi]];
+      if (s % 4 === 0 && !L.mel) n = snap(n, chord);
       notes = [n];
       if (L.harm) { const hi = d.scale.findIndex((x) => x >= n); const h = d.scale[hi + L.harm]; if (h != null) notes.push(h); }
     }
@@ -325,99 +357,11 @@ const DRUMS = {
   chappa: (b, t, v, r) => noise(b, t, 0.15, 0.06 * v, 5200, 'bandpass', 4, r),
   ge: (b, t, v, r) => hit(b, t, 85, 125, 0.4, 0.35 * v, 'sine', r), // bayan: low drum that bends up
   na: (b, t, v, r) => { hit(b, t, 520, 510, 0.18, 0.12 * v, 'sine', r); hit(b, t, 1040, 1040, 0.08, 0.04 * v, 'sine', r); },
+  crash: (b, t, v, r) => noise(b, t, 1.3, 0.1 * v, 5000, 'highpass', 0.7, r),
+  crackle: (b, t, v, r) => { if (Math.random() < 0.35) noise(b, t + Math.random() * 0.05, 0.012, 0.025 * v * Math.random(), 2500, 'highpass', 1, r); }, // vinyl dust
   tit: (b, t, v, r) => { hit(b, t, 700, 650, 0.04, 0.08 * v, 'triangle', r); noise(b, t, 0.02, 0.03 * v, 4000, 'highpass', 1, r); },
 };
 
-// ---------- restaurant ambience: distant chatter + cutlery on plates
-export function startAmbience(level = 1) {
-  if (!ctx) { ambPending = level; return; }
-  const now = ctx.currentTime;
-  if (amb) { amb.level = level; amb.out.gain.setTargetAtTime(0.35 * level, now, 0.3); return; }
-  const out = ctx.createGain(); out.gain.setValueAtTime(0, now); out.gain.setTargetAtTime(0.35 * level, now, 0.6); out.connect(buses.amb);
-  const far = ctx.createBiquadFilter(); far.type = 'lowpass'; far.frequency.value = 2400; far.connect(out); // distance
-  // a short room echo so the voices sit in a space instead of in your ear
-  const d1 = ctx.createDelay(0.2), d2 = ctx.createDelay(0.2), fb = ctx.createGain(), wet = ctx.createGain(); d1.delayTime.value = 0.037; d2.delayTime.value = 0.071; fb.gain.value = 0.35; wet.gain.value = 0.5;
-  far.connect(d1); d1.connect(d2); d2.connect(fb).connect(d1); d1.connect(wet); d2.connect(wet); wet.connect(out);
-  const a = amb = { level, out, srcs: [], timers: new Set() };
-  // Room tone: a low wash under the voices.
-  const room = ctx.createBufferSource(), rf = ctx.createBiquadFilter(), rg = ctx.createGain();
-  room.buffer = noiseBuf; room.loop = true; rf.type = 'lowpass'; rf.frequency.value = 350; rg.gain.value = 0.05;
-  room.connect(rf).connect(rg).connect(out); room.start(); a.srcs.push(room);
-  // Talkers: a buzzy source through two moving formants, with syllable-shaped loudness and pauses.
-  for (let k = 0; k < 8; k++) {
-    const osc = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), f3 = ctx.createBiquadFilter(), f2g = ctx.createGain(), f3g = ctx.createGain(), g = ctx.createGain(), pan = ctx.createStereoPanner();
-    const female = k % 2 === 1, pitch = female ? 175 + Math.random() * 70 : 90 + Math.random() * 45;
-    osc.type = 'sawtooth'; osc.frequency.value = pitch;
-    // a slow wobble in pitch: real voices never hold a perfectly steady note
-    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 4.5 + Math.random() * 2; lg.gain.value = pitch * 0.012; lfo.connect(lg).connect(osc.frequency); lfo.start(); a.srcs.push(lfo);
-    // breath: a little noise through the same mouth shapes
-    const br = ctx.createBufferSource(), brg = ctx.createGain(); br.buffer = noiseBuf; br.loop = true; brg.gain.value = 0.18; br.connect(brg); br.start(Math.random()); a.srcs.push(br);
-    f1.type = f2.type = f3.type = 'bandpass'; f1.Q.value = 4; f2.Q.value = 6; f3.Q.value = 8; f2g.gain.value = 0.55; f3g.gain.value = 0.25; f3.frequency.value = female ? 2900 : 2500;
-    g.gain.value = 0; pan.pan.value = Math.random() * 1.6 - 0.8;
-    for (const src of [osc, brg]) { src.connect(f1); src.connect(f2); src.connect(f3); }
-    f1.connect(g); f2.connect(f2g).connect(g); f3.connect(f3g).connect(g); g.connect(pan).connect(far);
-    // consonants: short hisses between syllables
-    const cs = ctx.createBufferSource(), chp = ctx.createBiquadFilter(), cg = ctx.createGain(); cs.buffer = noiseBuf; cs.loop = true; chp.type = 'highpass'; chp.frequency.value = 3200; cg.gain.value = 0; cs.connect(chp).connect(cg).connect(pan); cs.start(Math.random()); a.srcs.push(cs);
-    osc.start(); a.srcs.push(osc);
-    const tk = { osc, f1, f2, g, cg, pitch, fs: female ? 1.15 : 1, vol: (0.16 + Math.random() * 0.08) * (k < 3 ? 1 : 0.6) }; // farther tables are quieter
-    later(a, () => talk(a, tk), Math.random() * 2000);
-  }
-  later(a, () => cutlery(a), 800 + Math.random() * 1500);
-}
-
-export function stopAmbience() {
-  ambPending = null;
-  const a = amb; amb = null;
-  if (!a) return;
-  for (const id of a.timers) clearTimeout(id);
-  const now = ctx.currentTime;
-  a.out.gain.cancelScheduledValues(now); a.out.gain.setValueAtTime(a.out.gain.value, now); a.out.gain.linearRampToValueAtTime(0, now + FADE);
-  setTimeout(() => { for (const s of a.srcs) { try { s.stop(); } catch { /* already stopped */ } } a.out.disconnect(); }, FADE * 1000 + 100);
-}
-
-function later(a, fn, ms) { const id = setTimeout(() => { a.timers.delete(id); if (amb === a) fn(); }, ms); a.timers.add(id); }
-
-function talk(a, tk) {
-  let t = ctx.currentTime + 0.05; const start = t;
-  if (ctx.state === 'running') {
-    const vowels = Object.values(FORMANTS), laugh = Math.random() < 0.08, n = laugh ? 4 + Math.floor(Math.random() * 4) : 4 + Math.floor(Math.random() * 14);
-    const question = Math.random() < 0.25;
-    for (let k = 0; k < n; k++) {
-      const u = k / Math.max(1, n - 1), len = laugh ? 0.11 : 0.07 + Math.random() * 0.14, [v1, v2] = laugh ? FORMANTS.a : vowels[Math.floor(Math.random() * vowels.length)];
-      // sentence melody: starts up, drifts down, questions lift at the end; a laugh is high and bouncy
-      const contour = laugh ? 1.35 - u * 0.25 : (1.08 - u * 0.2 + (question && u > 0.8 ? 0.3 : 0)) * (0.94 + Math.random() * 0.12);
-      if (!laugh && Math.random() < 0.55) { tk.cg.gain.setTargetAtTime(tk.vol * 0.12, t, 0.005); tk.cg.gain.setTargetAtTime(0, t + 0.035, 0.01); t += 0.035; }
-      tk.f1.frequency.setTargetAtTime(v1 * tk.fs, t, 0.03); tk.f2.frequency.setTargetAtTime(v2 * tk.fs, t, 0.03);
-      tk.osc.frequency.setTargetAtTime(tk.pitch * contour, t, 0.05);
-      tk.g.gain.setTargetAtTime(tk.vol * (laugh ? 0.9 : 0.55 + Math.random() * 0.45), t, 0.02); tk.g.gain.setTargetAtTime(0, t + len * 0.7, 0.03);
-      t += len + (laugh ? 0.06 : Math.random() < 0.12 ? 0.08 + Math.random() * 0.15 : 0.015);
-    }
-  }
-  later(a, () => talk(a, tk), (t - start + 0.3 + Math.random() * 2.2) * 1000);
-}
-
-function cutlery(a) {
-  if (ctx.state === 'running') {
-    const t = ctx.currentTime + 0.02, pan = ctx.createStereoPanner();
-    pan.pan.value = Math.random() * 1.8 - 0.9; pan.connect(a.out);
-    if (Math.random() < 0.75) { clink(pan, t); if (Math.random() < 0.3) clink(pan, t + 0.08 + Math.random() * 0.12); } else scrape(pan, t);
-  }
-  later(a, () => cutlery(a), (1200 + Math.random() * 3500) / Math.max(0.3, a.level));
-}
-// Fork/knife on a plate: a few inharmonic high partials with a fast decay.
-function clink(dest, t) {
-  const base = 2000 + Math.random() * 1800, vol = 0.03 + Math.random() * 0.03;
-  [1, 1.52, 2.28, 3.11].forEach((r, k) => tone(dest, 'sine', base * r, t, 0.04 + 0.18 / (k + 1), vol / (k + 1), 14000, 0.001));
-}
-function scrape(dest, t) {
-  const dur = 0.25 + Math.random() * 0.3, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-  src.buffer = noiseBuf; f.type = 'bandpass'; f.Q.value = 10;
-  f.frequency.setValueAtTime(2800 + Math.random() * 800, t); f.frequency.linearRampToValueAtTime(3800 + Math.random() * 1200, t + dur);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.08, t + 0.05); g.gain.linearRampToValueAtTime(0.05, t + dur * 0.6); g.gain.linearRampToValueAtTime(0, t + dur);
-  src.connect(f).connect(g).connect(dest); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
-}
-
-// ---------- talking blips (Undertale-style): one short vowel-coloured beep per call
 export function blip(voice, when) {
   if (!ctx || !voice) return;
   const t = when ?? ctx.currentTime, pitch = Math.max(50, Math.min(1200, voice.pitch ?? 200)) * (1 + (Math.random() * 2 - 1) * 0.04);
@@ -442,7 +386,8 @@ export function previewVoice(voice, seconds = 1) {
 export function sfx(name) {
   if (!ctx) return;
   const t = ctx.currentTime, b = buses.sfx;
-  if (name === 'chop') { noise(b, t, 0.08, 0.5, 2500); tone(b, 'square', 180, t, 0.06, 0.15, 900); }
+  if (name === 'hover') tone(b, 'triangle', 2400, t, 0.025, 0.05, 6000);
+  else if (name === 'chop') { noise(b, t, 0.08, 0.5, 2500); tone(b, 'square', 180, t, 0.06, 0.15, 900); }
   else if (name === 'sizzle') noise(b, t, 1.2, 0.18, 5000);
   else if (name === 'click') tone(b, 'square', 900, t, 0.04, 0.12, 4000);
   else if (name === 'ding') { tone(b, 'sine', 1320, t, 0.8, 0.25); tone(b, 'sine', 1980, t, 0.6, 0.1); }

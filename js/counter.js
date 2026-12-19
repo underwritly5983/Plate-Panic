@@ -3,8 +3,8 @@ import { DISHES } from './dishes.js';
 import { DIFFICULTIES } from './config.js';
 import { drawFood } from './foods.js';
 import { createRoundTimer } from './timer.js';
-import { zoneAccuracy, typeAccuracy, numberAccuracy, numberPartial, judgeBeat, beatAccuracy, swipeAccuracy, averageCuts, strokeFit } from './accuracy.js';
-import { nextBeatTimes, audioNow, setIntensity, sfx } from './audio.js';
+import { zoneAccuracy, typeAccuracy, numberAccuracy, numberPartial, judgeBeat, beatAccuracy, swipeAccuracy, averageCuts, strokeFit, grooveFactor } from './accuracy.js';
+import { nextBeatTimes, audioNow, setIntensity, sfx, beatPos, onGrid } from './audio.js';
 import { impact } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -73,6 +73,7 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
     drawFx(g, state);
     if (state.fire) drawFireLabel(g, W, H, state.fire);
     if (state.fade > 0.01) { g.fillStyle = `rgba(10,8,12,${state.fade})`; g.fillRect(0, 0, W, H); }
+    drawPulse(g, W, H, state, flashing);
     if (state.banner) drawBanner(g, W, H, state.banner);
     if (state.runner && (stepT.expired() || round.expired())) state.runner.forceEnd();
     updateHud();
@@ -258,7 +259,7 @@ const RUNNERS = {
 
   // Hold and circle the pot: keep the stirring speed in the green until the bar fills.
   stir(step, env) {
-    const band = [0.7, 0.7 + 0.9 * env.diff.zoneScale], need = 4 * Math.PI * 2; // four good laps
+    const lap = env.diff.bpm / 120, band = [lap * 0.75, lap * 0.75 + 0.9 * env.diff.zoneScale], need = 4 * Math.PI * 2; // four good laps; one lap per two beats is right in the green
     let holding = false, lastAng = null, lastT = performance.now(), spd = 0, good = 0, total = 0, spoonA = 0;
     const { end, forceEnd } = once(env, () => (total ? (good / need) * 0.5 : 0));
     const ang = (x, y) => { const p = panPos(env); return Math.atan2(y - p.y, x - p.x); };
@@ -290,50 +291,52 @@ const RUNNERS = {
   },
 
   type(step, env) {
+    const grv = groove(env);
     // five words that go with the dish: the step's own word plus four at random from its pool
     const pool = [...(step.params.pool ?? [])].sort(() => Math.random() - 0.5), words = [step.params.word, ...pool.slice(0, 4)].sort(() => Math.random() - 0.5);
     const total = words.reduce((a, w) => a + w.length, 0);
     let wi = 0, word = words[0], idx = 0, pressed = 0, correct = 0, wobble = 0, done = 0, pressT = [];
-    const { end, forceEnd } = once(env, () => typeAccuracy(correct, pressed) * ((done + idx) / total));
+    const { end, forceEnd } = once(env, () => typeAccuracy(correct, pressed) * ((done + idx) / total) * grv.factor());
     return {
       forceEnd,
       key(e) {
         if (!/^[a-z]$/i.test(e.key)) return;
         pressed++;
         if (e.key.toUpperCase() === word[idx]) {
-          pressT[idx] = performance.now(); correct++; idx++; env.progress((done + idx) / total); env.hit('click');
+          pressT[idx] = performance.now(); grv.tap(); correct++; idx++; env.progress((done + idx) / total); env.hit('click');
           if (idx === word.length) {
             env.hit('chop', true); done += word.length;
-            if (++wi === words.length) return end(typeAccuracy(correct, pressed));
+            if (++wi === words.length) return end(typeAccuracy(correct, pressed) * grv.factor());
             word = words[wi]; idx = 0; pressT = [];
           }
         }
         else { sfx('miss'); wobble = performance.now(); }
       },
       pose: () => ({ down: 1 }),
-      draw(g) { keycaps(g, env, [...word], idx, pressT, wobble, `Word ${wi + 1} of ${words.length}`); hint(g, env, 'Type each word on the keys'); },
+      draw(g) { keycaps(g, env, [...word], idx, pressT, wobble, `Word ${wi + 1} of ${words.length}`); hint(g, env, 'Type each letter on the beat'); },
     };
   },
 
   number(step, env) {
+    const grv = groove(env);
     const target = step.params.value; let typed = '', wrong = 0, wobble = 0;
     const pressT = [];
-    const { end, forceEnd } = once(env, () => numberPartial(target, typed, wrong));
+    const { end, forceEnd } = once(env, () => numberPartial(target, typed, wrong) * grv.factor());
     return {
       forceEnd,
       key(e) {
         if (!/^[0-9]$/.test(e.key)) return;
         if (e.key === target[typed.length]) {
-          pressT[typed.length] = performance.now(); typed += e.key; env.progress(typed.length / target.length); env.hit('click', typed === target);
+          pressT[typed.length] = performance.now(); grv.tap(); typed += e.key; env.progress(typed.length / target.length); env.hit('click', typed === target);
           const p = panPos(env); for (let i = 0; i < 26; i++) spawn(env.state, 1, (Math.random() - 0.5) * env.S() * 0.14, p.y - CY(env.H()) - env.S() * 0.2 + Math.random() * 20, { vy: 120 + Math.random() * 120, vx: (Math.random() - 0.5) * 40, life: 0.5, size: 2.2, color: '#ffffff', kind: 'salt' });
-          if (typed === target) end(numberAccuracy(target, typed, wrong));
+          if (typed === target) end(numberAccuracy(target, typed, wrong) * grv.factor());
         } else { wrong++; sfx('miss'); wobble = performance.now(); }
       },
       pose() { const p = panPos(env), S = env.S(); return { R: { x: p.x + S * 0.04, y: p.y - S * 0.16, a: -1.9, grip: 0.9 } }; },
       draw(g) {
         keycaps(g, env, [...target], typed.length, pressT, wobble, `${target} ${step.params.unit}`);
         if (wrong) pill(g, env.W() / 2, env.H() * 0.955, `${wrong} wrong key${wrong > 1 ? 's' : ''}`, '#fff', '#c0392bdd');
-        hint(g, env, 'Type the number on the keys');
+        hint(g, env, 'Type the number, one key per beat');
       },
     };
   },
@@ -397,13 +400,13 @@ const RUNNERS = {
 
   // Press anywhere, drag: a green dotted line follows the cursor. Let go and the knife slams down along it.
   swipe(step, env) {
-    const n = step.params.cuts, tol = 18 * env.diff.zoneScale, accs = [], st = env.state;
+    const n = step.params.cuts, tol = 18 * env.diff.zoneScale, accs = [], st = env.state, grv = groove(env);
     let start = null, busy = false;
     const line = (k) => {
       const W = env.W(), H = env.H(), L = env.S() * 0.26, cx = W / 2 + (k - (n - 1) / 2) * L * 0.55, cy = CY(H), tilt = 0.25 * (k % 2 ? -1 : 1);
       return { ax: cx - Math.sin(tilt) * L / 2, ay: cy - Math.cos(tilt) * L / 2, bx: cx + Math.sin(tilt) * L / 2, by: cy + Math.cos(tilt) * L / 2 };
     };
-    const { end, forceEnd } = once(env, () => accs.reduce((a, b) => a + b, 0) / n);
+    const { end, forceEnd } = once(env, () => (accs.reduce((a, b) => a + b, 0) / n) * grv.factor());
     const item = { butter: 'butter', onion: 'green onions', egg: 'the egg' }[step.params.item] ?? 'it';
     return {
       forceEnd,
@@ -424,10 +427,10 @@ const RUNNERS = {
           for (let i = 0; i < 18; i++) spawn(st, 0, (ax + x) / 2 - env.W() / 2 + (Math.random() - 0.5) * 30, (ay + y) / 2 - CY(env.H()) + (Math.random() - 0.5) * 60, { vx: (Math.random() - 0.5) * 260, vy: -80 - Math.random() * 160, g: 600, life: 0.6, size: 3 + Math.random() * 3, color: col, kind: 'bit' });
           env.hit('chop', true);
           if (coverage < 0.3) { sfx('miss'); return; } // missed the food entirely: try again
-          accs.push(swipeAccuracy(avgDev, coverage >= 0.75, tol));
+          grv.tap(); accs.push(swipeAccuracy(avgDev, coverage >= 0.75, tol));
           st.cutT[`${step.id}${k}`] = performance.now(); st.chopLabel = { text: `Chopped ${item}!`, t0: performance.now() };
           env.progress(accs.length / n);
-          if (accs.length === n) end(averageCuts(accs));
+          if (accs.length === n) end(averageCuts(accs) * grv.factor());
         }, 150);
       },
       pose() { return { knife: true }; },
@@ -454,7 +457,7 @@ const RUNNERS = {
           g.save(); g.strokeStyle = 'rgba(78,240,138,.95)'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, 9, 0, 7); g.moveTo(p.x - 15, p.y); g.lineTo(p.x - 5, p.y); g.moveTo(p.x + 5, p.y); g.lineTo(p.x + 15, p.y); g.moveTo(p.x, p.y - 15); g.lineTo(p.x, p.y - 5); g.moveTo(p.x, p.y + 5); g.lineTo(p.x, p.y + 15); g.stroke(); g.restore();
         }
         const cl = st.chopLabel; if (cl && performance.now() - cl.t0 < 800) { const u = (performance.now() - cl.t0) / 800; g.globalAlpha = 1 - u; pill(g, env.W() / 2, CY(env.H()) - env.S() * 0.22 - u * 30, cl.text, '#111', '#4ef08a', 22); g.globalAlpha = 1; }
-        hint(g, env, n > 1 ? `Press, drag across each line, let go to chop (${accs.length}/${n})` : 'Press, drag across the line, let go to chop');
+        hint(g, env, n > 1 ? `Drag across each line, let go so the knife lands on the beat (${accs.length}/${n})` : 'Drag across the line, let go so the knife lands on the beat');
       },
     };
   },
@@ -506,8 +509,8 @@ const RUNNERS = {
   },
 
   flip(step, env) {
-    const center = (Math.random() - 0.5) * 70, hw = 9 * env.diff.zoneScale, speed = (Math.PI * env.diff.bpm) / 60 * 0.55; // a little slower than the beat so the green is catchable
-    const t0 = performance.now(); let angle = 0;
+    const center = (Math.random() - 0.5) * 10, hw = 9 * env.diff.zoneScale; // the marker crosses the middle on every other beat, so flip on the beat
+    let angle = 0;
     const { end, forceEnd } = once(env, () => 0);
     const go = () => { env.state.flipT = performance.now(); env.hit('sizzle', true); end(zoneAccuracy(angle, center, hw)); };
     return {
@@ -516,17 +519,32 @@ const RUNNERS = {
       key(e) { if (e.code === 'Space') { e.preventDefault(); go(); } },
       pose() { const p = panPos(env), S = env.S(); return { spatula: true, R: { x: p.x + S * 0.33, y: p.y + S * 0.12, a: -2.9, grip: 1 } }; },
       draw(g) {
-        angle = Math.sin(((performance.now() - t0) / 1000) * speed) * 60;
+        angle = Math.sin(beatPos() * Math.PI / 2) * 60;
         const W = env.W(), H = env.H(), bw = Math.min(W * 0.6, 560), bx = W / 2 - bw / 2, by = H * 0.19, x = (v) => bx + ((v + 62) / 124) * bw;
         g.fillStyle = 'rgba(15,12,20,.7)'; rr(g, bx - 10, by - 18, bw + 20, 36, 18); g.fill();
         g.shadowColor = '#5ee27a'; g.shadowBlur = 12; g.fillStyle = '#5ee27a'; rr(g, x(center - hw), by - 12, x(center + hw) - x(center - hw), 24, 10); g.fill(); g.shadowBlur = 0;
         const mx = x(angle);
         g.fillStyle = '#fff'; g.shadowColor = '#fff'; g.shadowBlur = 10; rr(g, mx - 5, by - 24, 10, 48, 5); g.fill(); g.shadowBlur = 0;
-        hint(g, env, 'Click (or SPACE) when the marker is in the green to flip');
+        hint(g, env, 'Flip on the beat: click (or SPACE) when the marker is in the green');
       },
     };
   },
 };
+
+// Track how on-beat each press is; ON BEAT! pops up for a good one.
+function groove(env) {
+  const qs = [];
+  return { tap() { const q = onGrid(); qs.push(q); if (q >= 0.6) env.state.beatFlash = performance.now(); return q; }, factor: () => grooveFactor(qs) };
+}
+// The screen edge breathes with the music: a glow on every beat, brighter on the first beat of the bar.
+function drawPulse(g, W, H, st, flashing) {
+  const b = beatPos(), k = (1 - (b - Math.floor(b))) ** 4, down = Math.floor(b) % 4 === 0;
+  const a = k * (down ? 0.32 : 0.16) * (flashing ? 1 : 0.5);
+  if (a > 0.01) { const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.72); gr.addColorStop(0, 'rgba(255,190,90,0)'); gr.addColorStop(1, `rgba(255,190,90,${a})`); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+  // four beat lights under the round timer
+  for (let i = 0; i < 4; i++) { const on = Math.floor(b) % 4 === i; g.fillStyle = on ? `rgba(255,209,102,${0.5 + 0.5 * k})` : 'rgba(255,255,255,.18)'; g.beginPath(); g.arc(34 + i * 22, 84, on ? 6 + 3 * k : 5, 0, 7); g.fill(); }
+  if (st.beatFlash && performance.now() - st.beatFlash < 380) { const u = (performance.now() - st.beatFlash) / 380; g.globalAlpha = 1 - u; pill(g, 67, 116 - u * 10, 'ON BEAT!', '#1b1b1b', '#ffd166', 15); g.globalAlpha = 1; }
+}
 
 function beatFood(env) {
   const S = env.S(), st = env.state, dish = env.dish;

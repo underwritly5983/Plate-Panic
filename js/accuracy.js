@@ -28,3 +28,10 @@ export function strokeFit(stroke, { ax, ay, bx, by }) {
   }
   return { coverage: n ? hi - lo : 0, avgDev: n ? dev / n : Infinity };
 }
+
+// Rhythm on top of accuracy: each press scored by onGrid (1 on the beat). A press counts as on beat at 0.6+
+// (within a fifth of an 8th note); every off-beat press shaves a share of up to 15% off the step.
+export function grooveFactor(qs) {
+  if (!qs.length) return 1;
+  return 0.85 + 0.15 * (qs.filter((q) => q >= 0.6).length / qs.length);
+}
