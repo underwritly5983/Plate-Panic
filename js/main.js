@@ -342,4 +342,6 @@ function showResults({ score, grade, speed, res, dishId, isBest, earned, rest, m
   $('results').hidden = false;
 }
 
-showBest(); showCoins(); showMenuWorld();
+showBest(); showCoins();
+// start with tonight's restaurant picked so Play works on the first click
+{ const b = $('difficulties').querySelector(`[data-mode="${restId()}"]`); if (b) pick(b.dataset.mode, b); else showMenuWorld(); }
