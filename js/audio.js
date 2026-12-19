@@ -129,7 +129,7 @@ export async function initAudio() {
   if (ctx) { await ctx.resume().catch(() => {}); return true; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = 0.7; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.49; master.connect(ctx.destination);
     buses = ['pad', 'bass', 'drums', 'lead', 'sfx', 'amb'].reduce((o, k) => { const g = ctx.createGain(); g.connect(master); o[k] = g; return o; }, {});
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -184,7 +184,8 @@ export function setIntensity(level) {
   for (const [k, v] of Object.entries({ pad, bass, drums, lead })) buses[k].gain.setTargetAtTime(v, now, 0.3);
 }
 
-export function setVolume(v) { if (master) master.gain.value = v; }
+// the slider is linear but hearing isn't: square it so halfway sounds about half as loud
+export function setVolume(v) { if (master) master.gain.setTargetAtTime(v * v, ctx.currentTime, 0.03); }
 
 // Next n beat (quarter-note) times, starting at least `leadIn` seconds from now.
 export function nextBeatTimes(n, leadIn = 0.8) {

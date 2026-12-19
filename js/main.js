@@ -3,7 +3,7 @@ import { DIFFICULTIES, SCENES, SCENE_LABELS, BAR_STYLES, CUSTOMERS } from './con
 import { loadStore, saveStore, sanitizeName, VOWELS } from './settings.js';
 import { speedScore, totalScore, gradeFor } from './scoring.js';
 import { DISHES } from './dishes.js';
-import { initAudio, playSong, setIntensity, setVolume, startAmbience, stopAmbience, previewVoice } from './audio.js';
+import { initAudio, playSong, setIntensity, setVolume, startAmbience, stopAmbience, previewVoice, sfx } from './audio.js';
 import { say, barClass, criticLines, chefReply, verdictLines } from './dialogue.js';
 import { runCounter } from './counter.js';
 import { RESTAURANTS, DIFF_RESTAURANT, restaurantFor } from './restaurants.js';
@@ -74,7 +74,7 @@ $('setSong').value = store.song; $('setBar').value = store.barStyle; $('setVolum
 const bind = (id, key, read = (e) => e.value) => $(id).addEventListener('input', (e) => {
   store[key] = read(e.target); saveStore(store);
   if (key === 'scene' || key === 'theme') rebuildMenuWorld();
-  if (key === 'volume') setVolume(store.volume);
+  if (key === 'volume') { setVolume(store.volume); sfx('click'); } // hear the new level while dragging
   if (key === 'song') playSong(songFor('menu'), 100); // hear the pick right away
 });
 bind('setTheme', 'theme'); bind('setFlashing', 'flashing', (e) => e.checked); bind('setScene', 'scene');
@@ -232,7 +232,7 @@ async function playRound() {
   await fade(true); world.setVisible(true); setIntensity('walk'); await fade(false);
   await world.walkBack(dishId);
   const speed = speedScore({ mode, elapsed: res.elapsed, finished: res.finished });
-  const score = totalScore(res.accuracies, res.totalSteps, speed), grade = gradeFor(score);
+  const score = totalScore(res.accuracies, res.totalSteps, speed, res.fires), grade = gradeFor(score);
   world.critic.react(grade.letter);
   await say(critic.name, verdictLines(grade.letter), bar, critic.voice);
 
@@ -246,7 +246,7 @@ async function playRound() {
 }
 
 function showResults({ score, grade, speed, res, dishId, isBest, earned, rest }) {
-  $('resGrade').textContent = grade.letter; $('resLine').textContent = grade.line; $('resScore').textContent = `${score} / 1000`;
+  $('resGrade').textContent = grade.letter; $('resLine').textContent = grade.line; $('resScore').textContent = `${score} / 1000${res.fires ? `  · 🔥 ${res.fires} fire${res.fires > 1 ? 's' : ''} (-${res.fires * 100})` : ''}`;
   $('resCoins').textContent = `+${earned} 🪙${dishId === SPECIAL ? ' (daily special bonus!)' : ''}  · you have ${store.coins}`;
   const list = $('resBreakdown'); list.replaceChildren();
   DISHES[dishId].steps.forEach((s, i) => list.append(el('li', null, `${s.label}: ${res.accuracies[i] == null ? 'skipped' : Math.round(res.accuracies[i] * 100) + '%'}`)));

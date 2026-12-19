@@ -200,8 +200,14 @@ export function createWorld(canvas, { scene: sceneId = 'blossom', shade = 'light
   buildStyle(scene, rest, wallColor);
   buildFacade(scene, look, rest);
   // soft key light over the dining room: real contact shadows under tables, chairs and people
-  const key = new THREE.SpotLight(rl.light, 40, 16, 1.1, 0.7, 1.4); key.position.set(0.5, 3.3, -1); key.target.position.set(0.5, 0, -1.5);
+  const key = new THREE.SpotLight(rl.light, 55, 22, 1.3, 0.75, 1.3); key.position.set(0.5, 3.35, -0.5); key.target.position.set(0.5, 0, -1.5);
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0003; key.shadow.radius = 5; scene.add(key, key.target);
+  const back = new THREE.SpotLight(0xfff4e0, 70, 14, 0.9, 0.6, 1.2); back.position.set(0.4, 3.2, 12.2); back.target.position.set(0, 0, 5);
+  back.castShadow = true; back.shadow.mapSize.set(1024, 1024); back.shadow.bias = -0.0004; back.shadow.radius = 4; scene.add(back, back.target);
+  // the chef's own body: invisible to the camera, but it casts a shadow that walks with you
+  const self = makePerson({ skin: SKINS[0], hair: HAIRS[0], outfit: coat ?? 0xffffff, seed: 99 });
+  self.root.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); o.castShadow = true; o.receiveShadow = false; } });
+  scene.add(self.root);
   const moodFx = applyMood(scene, mood, key, sun);
   buildExterior(scene, look, sceneId);
   const doors = buildDoors(scene);
@@ -282,6 +288,12 @@ export function createWorld(canvas, { scene: sceneId = 'blossom', shade = 'light
     moodFx?.(dt, time);
     if (showcase) { const a = time * 0.35; camera.position.set(Math.sin(a) * 3.6, 2.5, -0.6 + Math.cos(a) * 3.6); camera.lookAt(0, 1.0, -0.6); }
     if (windmill) windmill.rotation.z += dt * 0.6;
+    { // shadow body follows the camera's feet and facing; legs swing while it moves
+      const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'), px = self.root.position.x, pz = self.root.position.z;
+      self.root.position.set(camera.position.x, 0, camera.position.z); self.root.rotation.y = e.y + Math.PI;
+      const mv = Math.hypot(camera.position.x - px, camera.position.z - pz) / Math.max(dt, 1e-3), k = Math.sin(time * 9) * Math.min(1, mv) * 0.5;
+      self.legs[0].rotation.x = k; self.legs[1].rotation.x = -k; self.root.visible = !menuMode && !showcase;
+    }
     if (visible) renderer.render(scene, camera);
   });
 
@@ -397,6 +409,7 @@ function buildCarryHands(camera) {
 }
 
 // ---------- interior
+const AO_TEX = canvasTex(4, 64, (g) => { const gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(0,0,0,.42)'); gr.addColorStop(0.35, 'rgba(0,0,0,.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); });
 function buildInterior(scene, look, rest, wallColor) {
   const H = 3.4, rl = rest.look, st = rest.style;
   const wallM = new THREE.MeshStandardMaterial({ map: st === 'sushi' ? shoji(wallColor) : st === 'kbbq' || st === 'churrasco' ? bricks([3, 2], wallColor) : paint(wallColor), roughness: 0.9 });
@@ -417,6 +430,9 @@ function buildInterior(scene, look, rest, wallColor) {
       scene.add(g); return g;
     }
     g.add(box(w, H, depth, wallM, 0, H / 2, 0));
+    // ambient occlusion: walls darken into the floor and ceiling instead of meeting them flat
+    const ao = (y, h, flip) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: AO_TEX, transparent: true, depthWrite: false })); m.position.set(0, y, depth / 2 + 0.065); if (flip) m.rotation.z = Math.PI; g.add(m); };
+    ao(0.45, 0.9, false); ao(H - 0.35, 0.7, true);
     g.add(box(w, 1.0, 0.04, wainM, 0, 0.5, depth / 2 + 0.02), box(w, 0.06, 0.07, trimM, 0, 1.02, depth / 2 + 0.03), box(w, 0.14, 0.05, trimM, 0, 0.07, depth / 2 + 0.03), box(w, 0.12, 0.08, trimM, 0, H - 0.06, depth / 2 + 0.04));
     scene.add(g); return g;
   };
@@ -503,7 +519,7 @@ function buildInterior(scene, look, rest, wallColor) {
   for (const [x, z] of [[-2.45, 11.2], [2.45, 10.6]]) for (let i = 0; i < 7; i++) { const p = plate(0.13); p.position.set(x, 0.95 + i * 0.03, z); scene.add(p); }
   for (const [x, z] of [[-2.45, 8.3], [-2.45, 10.4]]) { scene.add(box(0.45, 0.03, 0.7, std(0xc89a62, { roughness: 0.6 }), x, 0.96, z)); for (let i = 0; i < 6; i++) { const v = new THREE.Mesh(sph(0.04 + rnd() * 0.02), std([0xd62828, 0x6ab04c, 0xf4a261, 0xffffff][i % 4], { roughness: 0.5 })); v.position.set(x + (rnd() - 0.5) * 0.3, 1.0, z + (rnd() - 0.5) * 0.5); scene.add(v); } }
   for (let i = 0; i < 3; i++) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.008, 6, 16), steel); h.position.set(-1.2 + i * 0.25, 2.62, 11.9); scene.add(h); const ladle = box(0.02, 0.35, 0.02, steel, -1.2 + i * 0.25, 2.4, 11.9); scene.add(ladle); }
-  for (const z of [8, 10.5]) { const l = new THREE.PointLight(0xf2f6ff, 6, 8, 2); l.position.set(0, 3.1, z); scene.add(l); scene.add(box(1.2, 0.05, 0.3, std(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1 }), 0, 3.33, z)); }
+  for (const z of [8, 10.5]) { const l = new THREE.PointLight(0xf2f6ff, 2.5, 8, 2); l.position.set(0, 3.1, z); scene.add(l); scene.add(box(1.2, 0.05, 0.3, std(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1 }), 0, 3.33, z)); }
 }
 
 // ---------- outside of the building (the menu backdrop)

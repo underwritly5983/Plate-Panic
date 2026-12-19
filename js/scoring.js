@@ -10,9 +10,10 @@ export function speedScore({ mode, elapsed, finished }) {
   return Math.round(Math.max(60, Math.max(0, total - elapsed) / total * 300));
 }
 
-export function totalScore(stepAccuracies, totalSteps, speed) {
+// fires: failed minigames that set the stove ablaze, -100 each
+export function totalScore(stepAccuracies, totalSteps, speed, fires = 0) {
   const sum = stepAccuracies.reduce((a, b) => a + b, 0);
-  return Math.round(Math.min(1000, (totalSteps ? sum / totalSteps : 0) * 700 + speed));
+  return Math.max(0, Math.round(Math.min(1000, (totalSteps ? sum / totalSteps : 0) * 700 + speed) - 100 * fires));
 }
 
 export const gradeFor = (score) => {

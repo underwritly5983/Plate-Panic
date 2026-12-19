@@ -28,3 +28,9 @@ test('customer count per difficulty', async () => {
   const { CUSTOMERS } = await import('../js/config.js');
   assert.deepEqual(CUSTOMERS, { easy: 8, medium: 10, hard: 14, nightmare: 18, freestyle: 12 });
 });
+
+test('totalScore: each kitchen fire costs 100, never below 0', () => {
+  assert.equal(totalScore([1, 1, 1, 1, 1, 1], 6, 300, 1), 900);
+  assert.equal(totalScore([1, 1, 1, 1, 1, 1], 6, 300, 2), 800);
+  assert.equal(totalScore([0, 0], 6, 60, 3), 0);
+});

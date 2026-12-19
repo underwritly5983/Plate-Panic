@@ -36,7 +36,7 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
 
   const state = {
     dish: dishId, scene, camX: STATION[dish.steps[0].station], done: new Set(), prog: {}, cutT: {}, banner: null, runner: null, active: null,
-    knobAngle: -135, flipT: 0, bumpT: 0, whisk: 0, parts: [], fx: [],
+    knobAngle: -135, fire: null, flipT: 0, bumpT: 0, whisk: 0, parts: [], fx: [],
     pointer: { x: innerWidth * 0.6, y: innerHeight * 0.5, down: false, trail: [], tilt: 0 },
     hands: { L: { x: 0, y: 0, a: 0 }, R: { x: 0, y: 0, a: 0 } }, handsDown: 1, tilt: 0, zoom: 1, blur: 0, fade: 0,
     skin: { phys: { lag: 0, wobble: 0, len: 1 }, shape: 'knife-classic', color: '#d9dee4', trail: null, coat: '#ffffff', ...skin },
@@ -62,12 +62,14 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
     drawKitchen(g, W, H, S, state, dt);
     g.filter = 'none';
     state.runner?.under?.(g, now);
+    if (state.fire) drawFire(g, W, H, S, state);
     drawHands(g, W, H, S, state, dt);
     state.runner?.tick?.();
     g.restore();
     drawTrail(g, state, dt);
     state.runner?.draw?.(g, now);
     drawFx(g, state);
+    if (state.fire) drawFireLabel(g, W, H, state.fire);
     if (state.fade > 0.01) { g.fillStyle = `rgba(10,8,12,${state.fade})`; g.fillRect(0, 0, W, H); }
     if (state.banner) drawBanner(g, W, H, state.banner);
     if (state.runner && (stepT.expired() || round.expired())) state.runner.forceEnd();
@@ -126,7 +128,16 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
   release();
 
   const accuracies = [];
-  let timedOut = false;
+  let timedOut = false, fires = 0;
+  // A failed minigame sets the station ablaze: FIRE! -100, then an extinguisher puts it out.
+  const kitchenFire = async (station) => {
+    fires++; state.fire = { t0: performance.now(), station, ext: 0 };
+    sfx('sizzle'); sfx('miss'); hit('hit', true);
+    await sleep(1000);
+    state.fire.ext = performance.now(); sfx('whoosh'); sfx('sizzle');
+    await sleep(1000);
+    state.fire = null;
+  };
   for (const [i, step] of dish.steps.entries()) {
     if (round.expired()) { timedOut = true; break; }
     $('stepLabel').textContent = step.label; $('stepHint').textContent = step.hint;
@@ -146,7 +157,8 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
     canvas.style.cursor = 'default';
     setIntensity('counter');
     hold();
-    await banner(acc >= 0.9 ? 'PERFECT' : acc >= 0.6 ? 'GOOD' : 'SLOPPY', 600, acc >= 0.9 ? '#ffd166' : acc >= 0.6 ? '#8ef0a0' : '#ff8a80');
+    if (acc < 0.35) await kitchenFire(STATION[step.station]);
+    else await banner(acc >= 0.9 ? 'PERFECT' : acc >= 0.6 ? 'GOOD' : 'SLOPPY', 600, acc >= 0.9 ? '#ffd166' : acc >= 0.6 ? '#8ef0a0' : '#ff8a80');
     release();
     if (timedOut) break;
   }
@@ -161,7 +173,16 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
   canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerup', onUp);
   document.removeEventListener('visibilitychange', onVis);
   canvas.hidden = true; $('hud').hidden = true; canvas.style.cursor = '';
-  return { accuracies, totalSteps: dish.steps.length, elapsed, finished };
+  return { accuracies, totalSteps: dish.steps.length, elapsed, finished, fires };
+}
+
+// A horizontal speed meter with a green "just right" band: used by the turn-off and stir games.
+function speedGauge(g, env, v, lo, hi, max, label) {
+  const W = env.W(), bw = Math.min(W * 0.5, 460), bx = W / 2 - bw / 2, by = env.H() * 0.19, x = (s) => bx + clamp(s / max, 0, 1) * bw, ok = v >= lo && v <= hi;
+  g.fillStyle = 'rgba(15,12,20,.72)'; rr(g, bx - 10, by - 18, bw + 20, 36, 18); g.fill();
+  g.fillStyle = '#5ee27a'; g.shadowColor = '#5ee27a'; g.shadowBlur = ok ? 16 : 6; rr(g, x(lo), by - 12, x(hi) - x(lo), 24, 10); g.fill(); g.shadowBlur = 0;
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '700 12px Fredoka, sans-serif'; g.textAlign = 'left'; g.fillText('TOO SLOW', bx + 4, by + 30); g.textAlign = 'right'; g.fillText('TOO FAST', bx + bw - 4, by + 30); g.textAlign = 'center';
+  g.fillStyle = ok ? '#5ee27a' : '#fff'; rr(g, x(v) - 5, by - 24, 10, 48, 5); g.fill();
 }
 
 // ---------------------------------------------------------------- minigames
@@ -198,6 +219,71 @@ const RUNNERS = {
         for (const [l, d] of [['OFF', -135], ['LOW', -60], ['MED', 0], ['HIGH', 100]]) { const x = cx + Math.cos(rad(d)) * R * 2.25, y = cy + Math.sin(rad(d)) * R * 2.25; pill(g, x, y, l, '#111', '#fffffff0', Math.max(12, R * 0.34)); }
         hint(g, env, 'Drag the knob into the green');
       },
+    };
+  },
+
+  // The knob creeps toward OFF on its own; guide it the rest of the way at a steady speed (green on the meter).
+  off(step, env) {
+    const st = env.state, band = [55, 55 + 75 * env.diff.zoneScale]; st.knobAngle = 100;
+    let angle = 100, dragging = false, spd = 0, lastA = 100, lastT = performance.now(), inBand = 0, total = 0;
+    const { end, forceEnd } = once(env, () => (total ? (inBand / total) * 0.5 : 0));
+    return {
+      forceEnd,
+      tick() {
+        const t = performance.now(), dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+        if (!dragging) angle -= 9 * dt; // the slight auto-turn
+        angle = clamp(angle, -135, 135); st.knobAngle = angle;
+        spd = lerp(spd, Math.max(0, (lastA - angle) / Math.max(dt, 0.001)), 0.15); lastA = angle;
+        if (dragging) { total += dt; if (spd >= band[0] && spd <= band[1]) inBand += dt; }
+        env.progress((100 - angle) / 225);
+        if (angle <= -125) { sfx('click'); end(total ? 0.25 + 0.75 * (inBand / total) : 0.3); }
+      },
+      down(x, y) { const { cx, cy, R } = knobGeo(env); if (Math.hypot(x - cx, y - cy) < R * 2.6) dragging = true; },
+      move(x, y) { if (!dragging) return; const { cx, cy } = knobGeo(env); const a = clamp((Math.atan2(x - cx, cy - y) * 180) / Math.PI, -135, 135); if (a < angle) angle = a; }, // can only turn it down
+      up() { dragging = false; },
+      pose() { const { cx, cy, R } = knobGeo(env), a = ((angle - 90) * Math.PI) / 180; return { R: { x: cx + Math.cos(a + 1.9) * R * 0.9, y: cy + Math.sin(a + 1.9) * R * 0.9 + R * 0.4, a: -2.1, grip: 0.7 } }; },
+      draw(g) {
+        const { cx, cy, R } = knobGeo(env), rad = (d) => ((d - 90) * Math.PI) / 180;
+        g.lineCap = 'round'; g.lineWidth = R * 0.32; g.strokeStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cx, cy, R * 1.6, rad(-135), rad(135)); g.stroke();
+        g.strokeStyle = '#5ee27a'; g.beginPath(); g.arc(cx, cy, R * 1.6, rad(-135), rad(-122)); g.stroke();
+        g.strokeStyle = '#ff9a3c'; g.lineWidth = R * 0.18; g.beginPath(); g.arc(cx, cy, R * 1.6, rad(-135), rad(angle)); g.stroke();
+        pill(g, cx + Math.cos(rad(-135)) * R * 2.3, cy + Math.sin(rad(-135)) * R * 2.3, 'OFF', '#111', '#8ef0a0', Math.max(12, R * 0.34));
+        speedGauge(g, env, spd, band[0], band[1], 260, dragging ? 'Turning speed' : 'Grab the knob');
+        hint(g, env, 'Drag the knob down to OFF, keep the speed in the green');
+      },
+    };
+  },
+
+  // Hold and circle the pot: keep the stirring speed in the green until the bar fills.
+  stir(step, env) {
+    const band = [0.7, 0.7 + 0.9 * env.diff.zoneScale], need = 4 * Math.PI * 2; // four good laps
+    let holding = false, lastAng = null, lastT = performance.now(), spd = 0, good = 0, total = 0, spoonA = 0;
+    const { end, forceEnd } = once(env, () => (total ? (good / need) * 0.5 : 0));
+    const ang = (x, y) => { const p = panPos(env); return Math.atan2(y - p.y, x - p.x); };
+    return {
+      forceEnd,
+      tick() {
+        const t = performance.now(), dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+        const p = env.state.pointer;
+        if (holding) {
+          const a = ang(p.x, p.y); let d = lastAng == null ? 0 : a - lastAng; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; lastAng = a;
+          spd = lerp(spd, Math.abs(d) / Math.max(dt, 0.001) / (2 * Math.PI), 0.12); spoonA = a;
+          total += Math.abs(d); if (spd >= band[0] && spd <= band[1]) good += Math.abs(d);
+        } else spd = lerp(spd, 0, 0.1);
+        env.progress(good / need);
+        if (good >= need) { sfx('ding'); end(clamp(good / total + 0.1, 0, 1)); }
+      },
+      down() { holding = true; lastAng = null; },
+      up() { holding = false; },
+      under(g) { // swirl in the pot + the spoon
+        const p = panPos(env), S = env.S(), r = S * 0.11, t = performance.now() / 1000;
+        g.save(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.setLineDash([12, 10]); g.lineDashOffset = -t * 60 * Math.max(0.2, spd);
+        g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.stroke(); g.setLineDash([]);
+        g.translate(p.x + Math.cos(spoonA) * r * 0.8, p.y + Math.sin(spoonA) * r * 0.8); g.rotate(spoonA + 0.4);
+        g.fillStyle = '#c89a62'; rr(g, -S * 0.012, -S * 0.17, S * 0.024, S * 0.17, 4); g.fill(); g.beginPath(); g.ellipse(0, 0, S * 0.03, S * 0.02, 0, 0, 7); g.fill(); g.restore();
+      },
+      pose() { const p = panPos(env), S = env.S(), r = S * 0.09; return { R: { x: p.x + Math.cos(spoonA) * r, y: p.y + Math.sin(spoonA) * r - S * 0.1, a: -2.2, grip: 1 } }; },
+      draw(g) { speedGauge(g, env, spd, band[0], band[1], 3, holding ? 'Stirring speed' : 'Hold the mouse and circle the pot'); hint(g, env, 'Hold and circle the pot, keep the speed in the green'); },
     };
   },
 
@@ -418,7 +504,7 @@ const RUNNERS = {
   },
 
   flip(step, env) {
-    const center = (Math.random() - 0.5) * 70, hw = 9 * env.diff.zoneScale, speed = (Math.PI * env.diff.bpm) / 60;
+    const center = (Math.random() - 0.5) * 70, hw = 9 * env.diff.zoneScale, speed = (Math.PI * env.diff.bpm) / 60 * 0.55; // a little slower than the beat so the green is catchable
     const t0 = performance.now(); let angle = 0;
     const { end, forceEnd } = once(env, () => 0);
     const go = () => { env.state.flipT = performance.now(); env.hit('sizzle', true); end(zoneAccuracy(angle, center, hw)); };
@@ -456,7 +542,7 @@ function pill(g, x, y, text, color, bg, size = 16) {
   g.fillStyle = bg; rr(g, x - w / 2, y - h / 2, w, h, h / 2); g.fill();
   g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y + 1);
 }
-function hint(g, env, text) { pill(g, env.W() / 2, Math.max(140, env.H() * 0.2) + (text.includes('marker') ? 46 : 0), text, '#fff', 'rgba(15,12,20,.72)', 17); }
+function hint(g, env, text) { pill(g, env.W() / 2, Math.max(140, env.H() * 0.2) + (/marker|speed/.test(text) ? 52 : 0), text, '#fff', 'rgba(15,12,20,.72)', 17); }
 function spawn(st, station, x, y, o) { st.parts.push({ st: station, x, y, vx: o.vx ?? 0, vy: o.vy ?? 0, g: o.g ?? 0, life: o.life, max: o.life, size: o.size, color: o.color, kind: o.kind }); }
 
 // Black-lettered keycaps that press down as you type.
@@ -1176,5 +1262,39 @@ function drawMarks(g, st) {
     g.strokeStyle = 'rgba(60,30,12,.8)'; g.lineWidth = 3.5; g.beginPath(); g.moveTo(m.ax, m.ay); g.lineTo(m.bx, m.by); g.stroke();
     g.strokeStyle = 'rgba(255,240,215,.6)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(m.ax + 1.5, m.ay + 1.5); g.lineTo(m.bx + 1.5, m.by + 1.5); g.stroke();
   }
+  g.restore();
+}
+
+// Flames shooting up from the station; an extinguisher slides in and smothers them.
+function drawFire(g, W, H, S, st) {
+  const f = st.fire, t = performance.now(), age = (t - f.t0) / 1000, out = f.ext ? clamp((t - f.ext) / 900, 0, 1) : 0;
+  const cx = (f.station - st.camX) * W + W / 2, cy = CY(H) - S * 0.02, grow = Math.min(1, age * 4), k = grow * (1 - out);
+  g.save(); g.globalCompositeOperation = 'lighter';
+  const glow = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.22); glow.addColorStop(0, `rgba(255,170,40,${0.55 * k})`); glow.addColorStop(1, 'rgba(255,80,0,0)'); g.fillStyle = glow; g.beginPath(); g.arc(cx, cy, S * 0.22, 0, 7); g.fill();
+  for (let i = 0; i < 14; i++) {
+    const base = cy + Math.cos(i * 1.7) * S * 0.07, ph = t / 1000 * (6 + i % 5) + i * 1.9, x = cx + Math.sin(i * 2.4) * S * 0.12, h = S * (0.22 + 0.16 * Math.abs(Math.sin(ph))) * k, w = S * (0.05 + 0.03 * Math.sin(ph * 1.3));
+    const gr = g.createLinearGradient(0, base, 0, base - h); gr.addColorStop(0, 'rgba(255,240,120,.9)'); gr.addColorStop(0.45, 'rgba(255,120,20,.75)'); gr.addColorStop(1, 'rgba(200,20,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(x - w, base); g.quadraticCurveTo(x - w * 1.2, base - h * 0.5, x + Math.sin(ph) * w, base - h); g.quadraticCurveTo(x + w * 1.2, base - h * 0.5, x + w, base); g.quadraticCurveTo(x, base + w * 0.8, x - w, base); g.fill();
+  }
+  g.restore();
+  if (f.ext) { // extinguisher from the right + a cone of white foam
+    const u = clamp((t - f.ext) / 250, 0, 1), ex = W + S * 0.1 - u * S * 0.42, ey = cy - S * 0.08;
+    g.save(); g.translate(ex, ey);
+    g.fillStyle = '#d62828'; rr(g, 0, -S * 0.05, S * 0.11, S * 0.3, S * 0.04); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.35)'; rr(g, S * 0.015, -S * 0.03, S * 0.02, S * 0.24, 6); g.fill();
+    g.fillStyle = '#222'; rr(g, S * 0.03, -S * 0.09, S * 0.05, S * 0.05, 4); g.fill();
+    g.strokeStyle = '#222'; g.lineWidth = S * 0.014; g.beginPath(); g.moveTo(S * 0.05, -S * 0.08); g.quadraticCurveTo(-S * 0.04, -S * 0.12, -S * 0.07, -S * 0.04); g.stroke();
+    g.restore();
+    for (let i = 0; i < 48; i++) {
+      const q = ((t / 500 + i / 48) % 1), sx = ex - S * 0.07, sy = ey - S * 0.04, tx = cx + (Math.sin(i * 7.1) * S * 0.12), ty = cy - S * 0.08 + Math.cos(i * 3.3) * S * 0.08;
+      g.fillStyle = `rgba(245,250,255,${0.95 * (1 - q * 0.7)})`; g.beginPath(); g.arc(lerp(sx, tx, q), lerp(sy, ty, q), S * (0.015 + q * 0.05), 0, 7); g.fill();
+    }
+  }
+}
+function drawFireLabel(g, W, H, f) {
+  const t = performance.now(), age = (t - f.t0) / 1000, a = f.ext ? clamp(1 - (t - f.ext) / 900, 0, 1) : 1, s = 1 + Math.max(0, 0.4 - age) * 1.5;
+  g.save(); g.globalAlpha = a; g.translate(W * 0.17, H * 0.42); g.rotate(-0.08 + Math.sin(t / 60) * 0.02 * (f.ext ? 0 : 1)); g.scale(s, s);
+  g.textAlign = 'center'; g.font = '900 64px Fredoka, sans-serif'; g.lineWidth = 10; g.strokeStyle = '#2b0000'; g.strokeText('FIRE!', 0, 0); g.fillStyle = '#ff2d2d'; g.fillText('FIRE!', 0, 0);
+  g.font = '800 30px Fredoka, sans-serif'; g.lineWidth = 7; g.strokeText('-100', 0, 44); g.fillStyle = '#ff6b6b'; g.fillText('-100', 0, 44);
   g.restore();
 }
