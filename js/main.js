@@ -17,7 +17,8 @@ const store = loadStore();
 // mode: a restaurant id (each restaurant is its own level) or 'freestyle'
 let mode = null, busy = false, menuWorld = null, lastWorld = null, worldMod = null, menuRest = null;
 const fade = (on) => new Promise((r) => { $('fade').classList.toggle('on', on); setTimeout(r, 480); });
-const loadWorld = async () => (worldMod ??= await import('./world2d.js'));
+const loadWorld = async () => (worldMod ??= await import('./world3d.js')); // cooking: 3D restaurant + 2D counter
+const loadFightWorld = () => import('./world2d.js'); // Food Fight stays flat 2D
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 // Each weekday has a special dish: the critic orders it when the restaurant serves it, and it pays 25% more.
@@ -291,7 +292,7 @@ async function playRound() {
 // ---------- Food Fight (freestyle only): serve a horrible dish, the critic blows up, then the ring
 async function playFight() {
   busy = true;
-  const { createWorld } = await loadWorld();
+  const { createWorld } = await loadFightWorld();
   const level = store.fightDiff, L = FIGHT_LEVELS[level], rest = restaurantFor(L.restaurant), critic = rest.critic, chef = chefFor(rest);
   const bar = barClass(store.barStyle, store.scene), any = (a) => a[Math.floor(Math.random() * a.length)];
   await fade(true);

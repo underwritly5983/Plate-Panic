@@ -1,6 +1,7 @@
 // Food Fight (freestyle only): a top-down boxing ring. Mouse = where you face, WASD moves relative to that,
 // Shift sprints on stamina, E slaps, F blocks (0.5 s, 1 s cooldown). A hit that lands on your block does no damage and dizzies the critic for 1 s.
 import { drawTop, css } from './people2d.js';
+import { drawFood } from './foods.js';
 import { sfx, previewVoice } from './audio.js';
 
 export const FIGHT_LEVELS = {
@@ -14,6 +15,7 @@ const TAUNTS = ['Is that all you\'ve got?!', 'My grandma hits harder!', 'This is
 const OUCH = ['Ow! Lucky shot!', 'Hey!', 'Oof!', 'Cheap shot!', 'You\'ll pay for that!'];
 const GLOAT = ['Ha!', 'Taste that!', 'Delicious!', 'Seasoned!'];
 const CROWD = ['YEAH! GET EM!', 'OOOOH!', 'KNOCK HIM OUT!', 'FOOD FIGHT!', 'BOOOO!', 'THAT\'S GOTTA HURT!', 'HIT HIM AGAIN!', 'BLOCK! BLOCK!', 'GO CHEF GO!', 'SERVE HIM!'];
+const DROP_KINDS = ['tomato', 'egg', 'onion', 'patty', 'lobster', 'pineapple', 'cheese', 'lemon', 'salmon', 'naan', 'chicken', 'beef'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -28,7 +30,21 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
   const foe = { x: 1.6, y: -0.6, ang: Math.PI, state: 'move', t: 0, cd: 1.5, circle: 1, walk: 0, stun: 0, flinch: 0, side: 1, hits: 0, say: null, sayT: 0, nextSay: 2.5 };
   const keys = new Set(); let mouse = [W * 0.7, H / 2], shake = 0, flash = 0, banner = { text: 'ROUND 1', t: 0 }, phase = 'intro', clock = 0, endT = 0, parries = 0, taken = 0;
   const shouts = []; let nextShout = 2;
-  const pops = [];
+  const pops = [], drops = [], splats = [], sparks = [], dust = []; let nextDrop = 6, dustT = 0;
+  const burst = (x, y, col, n = 10) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 1.5 + Math.random() * 2.5; sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0.35 + Math.random() * 0.2, col }); } };
+  // a falling ingredient lands: whoever is under it takes two slaps' worth (a block still saves you)
+  function land(d) {
+    sfx('punch'); shake = Math.max(shake, 0.6); splats.push({ x: d.x, y: d.y, kind: d.kind, t: 4, rot: d.spin }); burst(d.x, d.y, '#ffd166', 14);
+    if (Math.hypot(me.x - d.x, me.y - d.y) < 0.6) {
+      if (me.block > 0) { sfx('block'); pops.push({ text: 'BLOCKED!', x: me.x, y: me.y - 0.6, t: 0.9, col: '#8ecae6' }); }
+      else { const dmg = 2 * L.dmg; me.hp -= dmg; taken += dmg; me.hurt = 0.35; sfx('ouch'); pops.push({ text: `-${dmg}`, x: me.x, y: me.y - 0.5, t: 0.9, col: '#ff4d4d' }); shout(pick(['OUCH!', 'HEADS UP!', 'SPLAT!'])); if (me.hp <= 0) { me.hp = 0; finish(false); } }
+    }
+    if (Math.hypot(foe.x - d.x, foe.y - d.y) < 0.6 + 0.12 * L.size) {
+      foe.hits = Math.min(L.hits, foe.hits + 2); foe.flinch = 0.5; sfx('ooh'); say(foe, pick(['MY HAIR!', 'Who threw that?!', 'Is that a TOMATO?!']));
+      pops.push({ text: '+2 SLAPS!', x: foe.x, y: foe.y - 0.6, t: 1, col: '#ffd60a' }); shout(pick(['BULLSEYE!', 'FROM THE SKY!', 'HAHAHA!']));
+      if (foe.hits >= L.hits) finish(true);
+    }
+  }
   const onKey = (e) => { const k = e.code; if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyF', 'Space'].includes(k)) e.preventDefault(); if (e.type === 'keydown') { if (!keys.has(k) && phase === 'fight') { if (k === 'KeyE') slap(); if (k === 'KeyF') block(); } keys.add(k); } else keys.delete(k); };
   const onMove = (e) => { mouse = [e.clientX, e.clientY]; };
   const onDown = (e) => { if (phase === 'fight') e.button === 2 ? block() : slap(); };
@@ -49,17 +65,21 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
     clock += dt; if (banner) banner.t += dt; shake = Math.max(0, shake - dt * 3); flash = Math.max(0, flash - dt * 3);
     for (const s of shouts) s.t -= dt; while (shouts.length && shouts[0].t <= 0) shouts.shift();
     for (const p of pops) { p.t -= dt; p.y -= dt * 0.8; } while (pops.length && pops[0].t <= 0) pops.shift();
+    for (const p of sparks) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; } for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].t <= 0) sparks.splice(i, 1);
+    for (const p of dust) p.t -= dt; while (dust.length && dust[0].t <= 0) dust.shift();
+    for (const p of splats) p.t -= dt; while (splats.length && splats[0].t <= 0) splats.shift();
     if (phase === 'intro' && banner) { if (banner.t > 0.9 && banner.text === 'ROUND 1') { banner = { text: 'FIGHT!', t: 0 }; sfx('bell'); } if (banner.text === 'FIGHT!' && banner.t > 0.7) { phase = 'fight'; banner = null; } }
     if (phase === 'end') { endT += dt; return; }
     // you: face the mouse, move relative to it
     const [sx, sy] = toScreen(me.x, me.y), mdx = mouse[0] - sx, mdy = mouse[1] - sy;
     if (Math.hypot(mdx, mdy) > 12) me.ang = Math.atan2(mdy, mdx);
     let fx = 0, fy = 0;
-    if (phase === 'fight') { if (keys.has('KeyW')) fx += 1; if (keys.has('KeyS')) fx -= 1; if (keys.has('KeyD')) fy += 1; if (keys.has('KeyA')) fy -= 1; }
+    if (phase === 'fight') { if (keys.has('KeyD')) fx += 1; if (keys.has('KeyA')) fx -= 1; if (keys.has('KeyS')) fy += 1; if (keys.has('KeyW')) fy -= 1; }
     const moving = fx || fy, run = moving && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !me.tired && me.stam > 0;
     if (run) { me.stam -= 32 * dt; if (me.stam <= 0) { me.stam = 0; me.tired = true; } } else { me.stam = Math.min(100, me.stam + (moving ? 12 : 20) * dt); if (me.tired && me.stam > 30) me.tired = false; }
     const sp = (run ? 4.8 : 2.6) * (me.block ? 0.5 : 1) * (me.hurt > 0 ? 0.6 : 1);
-    if (moving) { const n = Math.hypot(fx, fy), c = Math.cos(me.ang), s = Math.sin(me.ang); me.x += ((fx * c - fy * s) / n) * sp * dt; me.y += ((fx * s + fy * c) / n) * sp * dt; me.walk += dt * (run ? 14 : 9); }
+    if (moving) { const n = Math.hypot(fx, fy); me.x += (fx / n) * sp * dt; me.y += (fy / n) * sp * dt; me.walk += dt * (run ? 14 : 9); }
+    if (run && (dustT -= dt) <= 0) { dustT = 0.07; dust.push({ x: me.x - (fx / Math.hypot(fx, fy)) * 0.2, y: me.y - (fy / Math.hypot(fx, fy)) * 0.2, t: 0.5 }); }
     me.x = clamp(me.x, -HALF, HALF); me.y = clamp(me.y, -HALF, HALF);
     me.punchCd -= dt; me.blockCd -= dt; me.hurt -= dt; if (me.block) me.block = Math.max(0, me.block - dt);
     if (me.punch) {
@@ -68,7 +88,7 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
         me.punch.landed = true;
         const d = dist(), a = Math.atan2(foe.y - me.y, foe.x - me.x);
         if (d < 0.9 + 0.32 * L.size && Math.abs(angDiff(a, me.ang)) < 0.75) {
-          foe.hits++; sfx('punch'); shake = 0.5; foe.flinch = 0.25; foe.x += Math.cos(me.ang) * 0.35; foe.y += Math.sin(me.ang) * 0.35;
+          foe.hits++; sfx('punch'); burst(foe.x - Math.cos(me.ang) * 0.25, foe.y - Math.sin(me.ang) * 0.25, '#fff3b0'); shake = 0.5; foe.flinch = 0.25; foe.x += Math.cos(me.ang) * 0.35; foe.y += Math.sin(me.ang) * 0.35;
           pops.push({ text: `${L.hits - foe.hits}`, x: foe.x, y: foe.y - 0.5, t: 0.8, col: '#ffd60a' });
           if (foe.state === 'windup' && Math.random() < 0.35) { foe.state = 'move'; foe.cd = L.rest; }
           if (Math.random() < 0.3) say(foe, pick(OUCH)); if (Math.random() < 0.35) shout(); if (foe.hits % 5 === 0) sfx('cheer');
@@ -81,6 +101,14 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
     foe.t += dt; foe.cd -= dt; foe.walk += dt * 8; foe.sayT -= dt; foe.nextSay -= dt; foe.flinch -= dt;
     if (foe.nextSay <= 0) { say(foe, pick(TAUNTS)); foe.nextSay = 4 + Math.random() * 3.5; }
     nextShout -= dt; if (nextShout <= 0) { shout(); nextShout = 3 + Math.random() * 4; }
+    nextDrop -= dt;
+    if (nextDrop <= 0) { // aim near a fighter more often than not, so it matters
+      nextDrop = 5 + Math.random() * 5; const near = Math.random() < 0.7 ? (Math.random() < 0.5 ? me : foe) : { x: (Math.random() - 0.5) * RING * 0.7, y: (Math.random() - 0.5) * RING * 0.7 };
+      drops.push({ x: clamp(near.x + (Math.random() - 0.5) * 1.0, -HALF, HALF), y: clamp(near.y + (Math.random() - 0.5) * 1.0, -HALF, HALF), t: 0, T: 1.6, kind: pick(DROP_KINDS), spin: Math.random() * 6 });
+      shout('INCOMING!'); sfx('whoosh');
+    }
+    for (const d of drops) { d.t += dt; if (d.t >= d.T && !d.done) { d.done = true; land(d); if (phase === 'end') return; } }
+    for (let i = drops.length - 1; i >= 0; i--) if (drops[i].done) drops.splice(i, 1);
     const d = dist(), toMe = Math.atan2(me.y - foe.y, me.x - foe.x), reach = 0.85 + 0.35 * L.size;
     const turn = (target, rate) => { foe.ang += clamp(angDiff(target, foe.ang), -rate * dt, rate * dt); };
     const step = (ang, speed) => { foe.x = clamp(foe.x + Math.cos(ang) * speed * dt, -HALF, HALF); foe.y = clamp(foe.y + Math.sin(ang) * speed * dt, -HALF, HALF); };
@@ -102,7 +130,7 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
         const a = Math.atan2(me.y - foe.y, me.x - foe.x);
         if (dist() < reach + 0.15 && Math.abs(angDiff(a, foe.ang)) < 0.8) {
           if (me.block > 0) { parries++; foe.state = 'stun'; foe.stun = 1; sfx('block'); sfx('ooh'); flash = flashing ? 0.6 : 0.15; shout(pick(['OOOOH!', 'BLOCKED!', 'WHAT A BLOCK!'])); pops.push({ text: 'BLOCKED!', x: me.x, y: me.y - 0.6, t: 0.9, col: '#8ecae6' }); return; }
-          me.hp -= L.dmg; taken += L.dmg; me.hurt = 0.3; shake = 1; sfx('ouch'); me.x += Math.cos(foe.ang) * 0.45; me.y += Math.sin(foe.ang) * 0.45;
+          me.hp -= L.dmg; taken += L.dmg; me.hurt = 0.3; burst(me.x, me.y, '#ff8fa3'); shake = 1; sfx('ouch'); me.x += Math.cos(foe.ang) * 0.45; me.y += Math.sin(foe.ang) * 0.45;
           pops.push({ text: `-${L.dmg}`, x: me.x, y: me.y - 0.5, t: 0.8, col: '#ff4d4d' }); if (Math.random() < 0.4) say(foe, pick(GLOAT));
           if (me.hp <= 0) { me.hp = 0; return finish(false); }
         }
@@ -114,7 +142,7 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
     if (d < minD && d > 0.001) { const push = (minD - d) / 2, ux = (foe.x - me.x) / d, uy = (foe.y - me.y) / d; me.x -= ux * push; me.y -= uy * push; foe.x += ux * push; foe.y += uy * push; }
   }
   let resolve;
-  function finish(won) { phase = 'end'; endT = 0; banner = { text: won ? 'K.O.!' : 'YOU GOT ROASTED', t: 0 }; sfx(won ? 'cheer' : 'ooh'); sfx('bell'); shout(won ? 'CHAMPION!' : 'BOOOO!'); if (won) say(foe, 'Ugh... five stars...'); setTimeout(() => done(won), 3200); }
+  function finish(won) { if (phase === 'end') return; phase = 'end'; endT = 0; banner = { text: won ? 'K.O.!' : 'YOU GOT ROASTED', t: 0 }; sfx(won ? 'cheer' : 'ooh'); sfx('bell'); shout(won ? 'CHAMPION!' : 'BOOOO!'); if (won) say(foe, 'Ugh... five stars...'); setTimeout(() => done(won), 3200); }
   function done(won) { cancelAnimationFrame(raf); removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); removeEventListener('mousemove', onMove); canvas.removeEventListener('mousedown', onDown); canvas.removeEventListener('contextmenu', noMenu); canvas.style.cursor = ''; resolve({ won, hits: foe.hits, needed: L.hits, time: clock, hp: Math.max(0, Math.round(me.hp)), parries, taken }); }
 
   // ---------------------------------------------------------------- drawing
@@ -128,12 +156,17 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
     g.fillStyle = '#16161d'; g.fillRect(-20, -20, W + 40, H + 40);
     const hype = phase === 'end' ? 1 : Math.min(1, foe.hits / L.hits + 0.25);
     for (const f of fans) { const [x, y] = toScreen(...fanPos(f)), j = Math.max(0, Math.sin(t * 7 + f.ph)) * 6 * hype; g.fillStyle = f.shirt; g.beginPath(); g.ellipse(x, y - j * 0.4, m * 0.24, m * 0.17, 0, 0, 7); g.fill(); g.fillStyle = f.skin; g.beginPath(); g.arc(x, y - j, m * 0.12, 0, 7); g.fill(); g.fillStyle = f.hair; g.beginPath(); g.arc(x, y - j - m * 0.03, m * 0.1, Math.PI, 0); g.fill(); if (hype > 0.6 && (f.ph * 10) % 3 < 1) { g.fillStyle = f.skin; g.beginPath(); g.arc(x - m * 0.2, y - j - m * 0.22, m * 0.05, 0, 7); g.arc(x + m * 0.2, y - j - m * 0.22, m * 0.05, 0, 7); g.fill(); } }
+    if (!low) { const nF = 1 + Math.floor(hype * 3); for (let i = 0; i < nF; i++) { const f = fans[Math.floor((Math.sin(Math.floor(t * 3 + i * 7.3) * 91.7) * 0.5 + 0.5) * fans.length)], u = (t * 3 + i * 7.3) % 1; if (u < 0.12) { const [x, y] = toScreen(...fanPos(f)); const fl = g.createRadialGradient(x, y, 1, x, y, m * 0.6); fl.addColorStop(0, `rgba(255,255,255,${0.9 * (1 - u / 0.12)})`); fl.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = fl; g.beginPath(); g.arc(x, y, m * 0.6, 0, 7); g.fill(); } } }
     // apron + canvas mat
     const [ax, ay] = toScreen(-RING / 2 - 0.45, -RING / 2 - 0.45); g.fillStyle = '#2b2d42'; g.fillRect(ax, ay, (RING + 0.9) * m, (RING + 0.9) * m);
     const [rx, ry] = toScreen(-RING / 2, -RING / 2), rs = RING * m;
     const mat = low ? '#e8e2d4' : g.createRadialGradient(cx, cy, rs * 0.1, cx, cy, rs * 0.75); if (!low) { mat.addColorStop(0, '#f5efe1'); mat.addColorStop(1, '#cfc6b2'); } g.fillStyle = mat; g.fillRect(rx, ry, rs, rs);
     g.save(); g.translate(cx, cy); g.rotate(-0.08); g.font = `700 ${m * 0.55}px Fredoka, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(214,40,40,.16)'; g.fillText('PLATE PANIC', 0, 0); g.restore();
     g.strokeStyle = 'rgba(0,0,0,.08)'; g.lineWidth = 2; g.strokeRect(rx + m * 0.3, ry + m * 0.3, rs - m * 0.6, rs - m * 0.6);
+    if (!low) for (let i = 0; i < 2; i++) { const sx2 = cx + Math.sin(t * 0.5 + i * 2.6) * rs * 0.32, sy2 = cy + Math.cos(t * 0.37 + i * 1.9) * rs * 0.32, sp2 = g.createRadialGradient(sx2, sy2, 0, sx2, sy2, rs * 0.28); sp2.addColorStop(0, 'rgba(255,250,220,.22)'); sp2.addColorStop(1, 'rgba(255,250,220,0)'); g.fillStyle = sp2; g.beginPath(); g.arc(sx2, sy2, rs * 0.28, 0, 7); g.fill(); }
+    for (const sp of splats) { const [x, y] = toScreen(sp.x, sp.y); g.globalAlpha = Math.min(1, sp.t); g.fillStyle = 'rgba(190,40,30,.25)'; g.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28, rr2 = m * (0.32 + 0.12 * Math.sin(i * 3.7 + sp.rot)); g.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); } g.fill(); g.save(); g.translate(x, y); g.rotate(sp.rot); drawFood(g, sp.kind, m * 0.3, 1); g.restore(); g.globalAlpha = 1; }
+    for (const p of dust) { const [x, y] = toScreen(p.x, p.y); g.fillStyle = `rgba(160,150,130,${p.t})`; g.beginPath(); g.arc(x, y, m * (0.08 + (0.5 - p.t) * 0.3), 0, 7); g.fill(); }
+    for (const d of drops) { const [x, y] = toScreen(d.x, d.y), u = d.t / d.T; g.fillStyle = `rgba(0,0,0,${0.15 + 0.35 * u})`; g.beginPath(); g.ellipse(x, y, m * 0.6 * (0.4 + 0.6 * u), m * 0.6 * (0.4 + 0.6 * u), 0, 0, 7); g.fill(); g.strokeStyle = `rgba(230,57,70,${0.4 + 0.5 * Math.abs(Math.sin(t * 12))})`; g.lineWidth = 3; g.setLineDash([8, 6]); g.beginPath(); g.arc(x, y, m * 0.6, 0, 7); g.stroke(); g.setLineDash([]); }
     // fighters (shadows are part of drawTop)
     const cr = { ...critic, role: 'critic' };
     const foeS = { ang: foe.ang, m, size: L.size, walk: foe.state === 'move' ? foe.walk : null, gloves: '#7a1020', red: phase === 'end' && foe.hits >= L.hits ? 0 : 0.55, stun: foe.stun > 0 ? 1 : 0,
@@ -143,7 +176,18 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
     if (foe.state === 'windup' && !low) { g.strokeStyle = `rgba(255,60,60,${0.3 + 0.5 * (foe.t / L.windup)})`; g.lineWidth = 4; g.beginPath(); g.arc(fx, fy, m * (0.55 + 0.3 * L.size), 0, 7); g.stroke(); }
     drawTop(g, cr, fx, fy, foeS);
     if (me.hurt > 0) { g.globalAlpha = 0.6 + Math.sin(t * 60) * 0.4; }
+    if (me.punch && me.punch.u < 0.7) { const e = Math.sin(Math.PI * me.punch.u), sideA = me.ang + me.side * 0.35; g.strokeStyle = `rgba(255,255,255,${0.55 * e})`; g.lineWidth = m * 0.12; g.lineCap = 'round'; g.beginPath(); g.arc(mx, my, m * (0.45 + e * 0.45), sideA - 0.25, sideA + 0.25); g.stroke(); }
     drawTop(g, { ...chef, role: 'chef' }, mx, my, meS); g.globalAlpha = 1;
+    if (me.block > 0) { // see-through bubble + shield badge while F is up
+      const a = Math.min(1, me.block * 6), pulse = 1 + Math.sin(t * 18) * 0.03;
+      g.fillStyle = `rgba(142,202,230,${0.18 * a})`; g.strokeStyle = `rgba(142,202,230,${0.8 * a})`; g.lineWidth = 3; g.beginPath(); g.arc(mx, my, m * 0.62 * pulse, 0, 7); g.fill(); g.stroke();
+      const sx = mx, sy = my - m * 1.05, w = m * 0.42, h = m * 0.5;
+      g.beginPath(); g.moveTo(sx, sy - h / 2); g.quadraticCurveTo(sx + w * 0.55, sy - h * 0.45, sx + w / 2, sy - h * 0.38); g.lineTo(sx + w / 2, sy); g.quadraticCurveTo(sx + w * 0.45, sy + h * 0.35, sx, sy + h / 2); g.quadraticCurveTo(sx - w * 0.45, sy + h * 0.35, sx - w / 2, sy); g.lineTo(sx - w / 2, sy - h * 0.38); g.quadraticCurveTo(sx - w * 0.55, sy - h * 0.45, sx, sy - h / 2); g.closePath();
+      g.fillStyle = `rgba(142,202,230,${0.55 * a})`; g.fill(); g.strokeStyle = `rgba(255,255,255,${0.9 * a})`; g.lineWidth = 2.5; g.stroke();
+      g.strokeStyle = `rgba(255,255,255,${0.7 * a})`; g.beginPath(); g.moveTo(sx, sy - h * 0.3); g.lineTo(sx, sy + h * 0.32); g.moveTo(sx - w * 0.3, sy - h * 0.05); g.lineTo(sx + w * 0.3, sy - h * 0.05); g.stroke();
+    }
+    for (const p of sparks) { const [x, y] = toScreen(p.x, p.y), k2 = p.t / 0.55; g.fillStyle = p.col; g.globalAlpha = Math.min(1, k2 * 2); g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr2 = (i % 2 ? 0.4 : 1) * m * 0.09 * (0.5 + k2); g.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); } g.fill(); g.globalAlpha = 1; }
+    for (const d of drops) { const [x, y] = toScreen(d.x, d.y), u = d.t / d.T; g.save(); g.translate(x, y - (1 - u) ** 1.6 * H * 0.7); g.rotate(d.spin + d.t * 6); drawFood(g, d.kind, m * (0.42 + (1 - u) * 0.3), 0); g.restore(); }
     if (foe.state === 'windup') { g.font = `800 ${m * 0.4}px Fredoka`; g.textAlign = 'center'; g.fillStyle = '#ff3b3b'; g.fillText('!', fx, fy - m * 0.75 * L.size); }
     // ropes and corner posts over the fighters' edges
     const ropes = ['#d62828', '#f1faee', '#1d4ed8'];
