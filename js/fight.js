@@ -115,6 +115,33 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
   const onUp = () => { mouseDown = false; };
   const noMenu = (e) => e.preventDefault();
   addEventListener('keydown', onKey); addEventListener('keyup', onKey); addEventListener('mousemove', onMove); addEventListener('mouseup', onUp); canvas.addEventListener('mousedown', onDown); canvas.addEventListener('contextmenu', noMenu);
+  // phones: a thumb stick anywhere on the left (push far to run), SLAP and BLOCK on the right; you always face the critic
+  let touchMode = matchMedia('(pointer: coarse)').matches, stick = null;
+  const btns = () => { const r = Math.max(38, Math.min(58, W * 0.11)); return { slap: [W - r * 1.5, H - r * 1.9, r], block: [W - r * 3.5, H - r * 1.1, r * 0.78] }; };
+  const setStick = () => {
+    for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft']) keys.delete(k);
+    if (!stick) return;
+    const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy), c = dx / d, s = dy / d;
+    if (d < 14) return;
+    if (c > 0.38) keys.add('KeyD'); if (c < -0.38) keys.add('KeyA'); if (s > 0.38) keys.add('KeyS'); if (s < -0.38) keys.add('KeyW');
+    if (d > 62) keys.add('ShiftLeft');
+  };
+  const onTouch = (e) => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault(); touchMode = true; // preventDefault also stops the fake mouse click that would slap
+    if (e.type === 'pointerdown') {
+      const b = btns(), hit = ([x, y, r]) => Math.hypot(e.clientX - x, e.clientY - y) < r * 1.3;
+      if (hit(b.slap)) { if (phase === 'fight') slap(); clickT = performance.now(); return; }
+      if (hit(b.block)) { if (phase === 'fight') block(); return; }
+      if (!stick && e.clientX < W * 0.6) stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+    } else if (stick?.id === e.pointerId) {
+      if (e.type === 'pointermove') { stick.x = e.clientX; stick.y = e.clientY; } else stick = null;
+    }
+    setStick();
+  };
+  const TOUCH_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
+  for (const t of TOUCH_EVENTS) canvas.addEventListener(t, onTouch);
+  canvas.style.touchAction = 'none';
 
   function slap() { if (me.punch || me.punchCd > 0 || me.block) return; me.side = -me.side; me.punch = { side: me.side, u: 0, landed: false }; me.punchCd = 0.38; sfx('whoosh'); }
   function block() { if (me.blockCd > 0 || me.block) return; me.block = 0.5; me.blockCd = 1.5; } // 0.5 s up, then a 1 s cooldown
@@ -129,6 +156,7 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
     if (phase === 'intro' && banner) { if (banner.t > 0.9 && banner.text === 'ROUND 1') { banner = { text: 'FIGHT!', t: 0 }; sfx('bell'); } if (banner.text === 'FIGHT!' && banner.t > 0.7) { phase = 'fight'; banner = null; } }
     if (phase === 'finisher') { fin.t += dt; if (fin.t > 0.45 && !fin.launched) { fin.launched = true; sfx('launch'); } if (fin.t > 2.0 && !fin.ding) { fin.ding = true; sfx('twinkle'); } if (fin.t > 2.7) { foe.gone = true; finish(true, true); } return; }
     if (phase === 'end') return;
+    if (touchMode) mouse = toScreen(foe.x, foe.y);
     const [sx, sy] = toScreen(me.x, me.y), mdx = mouse[0] - sx, mdy = mouse[1] - sy;
     if (Math.hypot(mdx, mdy) > 12) me.ang = Math.atan2(mdy, mdx);
     let fx = 0, fy = 0;
@@ -214,7 +242,7 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
     if (won && !spaced) say(foe, 'Ugh... five stars...');
     setTimeout(() => done(won), 3200);
   }
-  function done(won) { cancelAnimationFrame(raf); removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); removeEventListener('mousemove', onMove); removeEventListener('mouseup', onUp); canvas.removeEventListener('mousedown', onDown); canvas.removeEventListener('contextmenu', noMenu); canvas.style.cursor = ''; resolve({ won, hits: foe.hits, needed: L.hits, time: clock, hp: Math.max(0, Math.round(me.hp)), parries, taken }); }
+  function done(won) { cancelAnimationFrame(raf); removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); removeEventListener('mousemove', onMove); removeEventListener('mouseup', onUp); canvas.removeEventListener('mousedown', onDown); canvas.removeEventListener('contextmenu', noMenu); for (const t of TOUCH_EVENTS) canvas.removeEventListener(t, onTouch); canvas.style.cursor = ''; resolve({ won, hits: foe.hits, needed: L.hits, time: clock, hp: Math.max(0, Math.round(me.hp)), parries, taken }); }
 
   // ---------------------------------------------------------------- drawing
   seed = 5;
@@ -342,16 +370,27 @@ export function runFight(canvas, { chef, critic, level = 'easy', gloves = GLOVES
     const bw = Math.min(340, W * 0.3);
     bar(24, 40, bw, 18, me.hp / 100, me.hp > 35 ? '#52b788' : '#e63946', `🧑‍🍳 ${chef.name ?? 'Chef'} · ${Math.round(me.hp)} HP`);
     bar(24, 66, bw * 0.75, 9, me.stam / 100, me.tired ? '#9a9a9a' : '#ffd166');
-    g.font = '700 12px Nunito'; g.fillStyle = '#ddd'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(me.tired ? 'Out of breath…' : 'Stamina (Shift)', 24 + bw * 0.75 + 8, 63);
-    const bc = me.block > 0 ? 1 : 1 - clamp(me.blockCd, 0, 1.5) / 1.5; g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 5; g.beginPath(); g.arc(40, 104, 14, 0, 7); g.stroke(); g.strokeStyle = me.block > 0 ? '#8ecae6' : bc >= 1 ? '#52b788' : '#adb5bd'; g.beginPath(); g.arc(40, 104, 14, -Math.PI / 2, -Math.PI / 2 + bc * Math.PI * 2); g.stroke(); g.fillStyle = '#fff'; g.font = '800 13px Nunito'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('F', 40, 104); g.textAlign = 'left'; g.fillText(me.block > 0 ? 'BLOCKING' : bc >= 1 ? 'Block ready' : 'Block cooling…', 64, 104);
+    g.font = '700 12px Nunito'; g.fillStyle = '#ddd'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(me.tired ? 'Out of breath…' : (touchMode ? 'Stamina' : 'Stamina (Shift)'), 24 + bw * 0.75 + 8, 63);
+    const bc = me.block > 0 ? 1 : 1 - clamp(me.blockCd, 0, 1.5) / 1.5; g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 5; g.beginPath(); g.arc(40, 104, 14, 0, 7); g.stroke(); g.strokeStyle = me.block > 0 ? '#8ecae6' : bc >= 1 ? '#52b788' : '#adb5bd'; g.beginPath(); g.arc(40, 104, 14, -Math.PI / 2, -Math.PI / 2 + bc * Math.PI * 2); g.stroke(); g.fillStyle = '#fff'; g.font = '800 13px Nunito'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(touchMode ? '' : 'F', 40, 104); g.textAlign = 'left'; g.fillText(me.block > 0 ? 'BLOCKING' : bc >= 1 ? 'Block ready' : 'Block cooling…', 64, 104);
     bar(W - 24 - bw, 40, bw, 18, 1 - foe.hits / L.hits, '#e63946', `${critic.name} · ${L.hits - foe.hits} slaps to go`, true);
     g.font = '800 13px Nunito'; g.fillStyle = '#ffd166'; g.textAlign = 'right'; g.textBaseline = 'top'; g.fillText(`${L.label} · ${Math.floor(clock / 60)}:${String(Math.floor(clock % 60)).padStart(2, '0')}`, W - 24, 66);
-    if (phase !== 'finisher') drawControls();
+    if (phase !== 'finisher') { if (touchMode) drawTouch(); else drawControls(); }
     if (banner) { const u = Math.min(1, banner.t * 4); g.save(); g.translate(W / 2, H * 0.42); g.scale(0.6 + 0.4 * u + (banner.text === 'FIGHT!' ? Math.sin(banner.t * 20) * 0.03 : 0), 0.6 + 0.4 * u); g.font = `800 ${Math.min(120, W * 0.085)}px Fredoka, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 12; g.strokeStyle = '#1b1b1b'; g.strokeText(banner.text, 0, 0); g.fillStyle = banner.text === 'YOU GOT ROASTED' ? '#e63946' : '#ffd60a'; g.fillText(banner.text, 0, 0); g.restore(); }
     if (flash) { g.fillStyle = `rgba(255,255,255,${flash * 0.6})`; g.fillRect(0, 0, W, H); }
     if (me.hurt > 0) { g.fillStyle = `rgba(200,0,0,${me.hurt})`; g.fillRect(0, 0, W, H); }
     if (clock < 0.7) { g.fillStyle = `rgba(255,255,255,${1 - clock / 0.7})`; g.fillRect(0, 0, W, H); }
-    drawGloveCursor(mouse[0], mouse[1], mouseDown || performance.now() - clickT < 160);
+    if (!touchMode) drawGloveCursor(mouse[0], mouse[1], mouseDown || performance.now() - clickT < 160);
+  }
+  function drawTouch() { // thumb stick + SLAP / BLOCK buttons
+    const ring = (x, y, r, fill, stroke) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 3; g.stroke(); } };
+    const label = (x, y, text, size) => { g.font = `800 ${size}px Fredoka, sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y + 1); };
+    const base = stick ? [stick.x0, stick.y0] : [Math.max(80, W * 0.14), H - Math.max(90, H * 0.16)];
+    ring(base[0], base[1], 62, 'rgba(255,255,255,.08)', 'rgba(255,255,255,.25)');
+    if (stick) { const dx = stick.x - stick.x0, dy = stick.y - stick.y0, d = Math.hypot(dx, dy), k = d > 62 ? 62 / d : 1; ring(base[0] + dx * k, base[1] + dy * k, 28, d > 62 ? 'rgba(255,209,102,.8)' : 'rgba(255,255,255,.55)'); }
+    else label(base[0], base[1], 'MOVE', 15);
+    const b = btns(), [sx, sy, sr] = b.slap, [bx, by, br] = b.block;
+    ring(sx, sy, sr, me.punchCd > 0 ? 'rgba(230,57,70,.45)' : 'rgba(230,57,70,.85)', 'rgba(255,255,255,.6)'); label(sx, sy, 'SLAP', Math.round(sr * 0.36));
+    ring(bx, by, br, me.blockCd > 0 ? 'rgba(69,123,157,.4)' : 'rgba(69,123,157,.85)', 'rgba(255,255,255,.6)'); label(bx, by, 'BLOCK', Math.round(br * 0.34));
   }
   // the uppercut: a slow-mo hit, then the critic rockets up through the sky into space and twinkles out
   function drawFinisher(t, spaceA) {

@@ -295,25 +295,34 @@ const RUNNERS = {
     // five words that go with the dish: the step's own word plus four at random from its pool
     const pool = [...(step.params.pool ?? [])].sort(() => Math.random() - 0.5), words = [step.params.word, ...pool.slice(0, 4)].sort(() => Math.random() - 0.5);
     const total = words.reduce((a, w) => a + w.length, 0);
-    let wi = 0, word = words[0], idx = 0, pressed = 0, correct = 0, wobble = 0, done = 0, pressT = [];
+    let wi = 0, word = words[0], idx = 0, pressed = 0, correct = 0, wobble = 0, done = 0, pressT = [], opts = [];
     const { end, forceEnd } = once(env, () => typeAccuracy(correct, pressed) * ((done + idx) / total) * grv.factor());
-    return {
-      forceEnd,
-      key(e) {
-        if (!/^[a-z]$/i.test(e.key)) return;
+    // phones: the next letter plus three decoys as big tap keys, reshuffled after each hit
+    const deal = () => { const s = new Set([word[idx]]); while (s.size < 4) s.add(String.fromCharCode(65 + Math.floor(Math.random() * 26))); opts = [...s].sort(() => Math.random() - 0.5); };
+    deal();
+    const press = (ch) => {
         pressed++;
-        if (e.key.toUpperCase() === word[idx]) {
+        if (ch.toUpperCase() === word[idx]) {
           pressT[idx] = performance.now(); grv.tap(); correct++; idx++; env.progress((done + idx) / total); env.hit('click');
           if (idx === word.length) {
             env.hit('chop', true); done += word.length;
             if (++wi === words.length) return end(typeAccuracy(correct, pressed) * grv.factor());
             word = words[wi]; idx = 0; pressT = [];
           }
+          deal();
         }
         else { sfx('miss'); wobble = performance.now(); }
-      },
+    };
+    return {
+      forceEnd,
+      key(e) { if (/^[a-z]$/i.test(e.key)) press(e.key); },
+      down(x, y) { if (touchUI()) { const l = padHit(padKeys(env, opts), x, y); if (l) press(l); } },
       pose: () => ({ down: 1 }),
-      draw(g) { keycaps(g, env, [...word], idx, pressT, wobble, `Word ${wi + 1} of ${words.length}`); hint(g, env, 'Type each letter on the beat'); },
+      draw(g) {
+        keycaps(g, env, [...word], idx, pressT, wobble, `Word ${wi + 1} of ${words.length}`);
+        if (touchUI()) drawPad(g, padKeys(env, opts));
+        hint(g, env, touchUI() ? 'Tap each letter on the beat' : 'Type each letter on the beat');
+      },
     };
   },
 
@@ -322,12 +331,14 @@ const RUNNERS = {
     const target = step.params.value; let typed = '', wrong = 0, wobble = 0;
     const pressT = [];
     const { end, forceEnd } = once(env, () => numberPartial(target, typed, wrong) * grv.factor());
+    const DIGITS = [...'1234567890'];
     return {
       forceEnd,
-      key(e) {
-        if (!/^[0-9]$/.test(e.key)) return;
-        if (e.key === target[typed.length]) {
-          pressT[typed.length] = performance.now(); grv.tap(); typed += e.key; env.progress(typed.length / target.length); env.hit('click', typed === target);
+      key(e) { if (/^[0-9]$/.test(e.key)) this.press(e.key); },
+      down(x, y) { if (touchUI()) { const l = padHit(padKeys(env, DIGITS), x, y); if (l) this.press(l); } },
+      press(ch) {
+        if (ch === target[typed.length]) {
+          pressT[typed.length] = performance.now(); grv.tap(); typed += ch; env.progress(typed.length / target.length); env.hit('click', typed === target);
           const p = panPos(env); for (let i = 0; i < 26; i++) spawn(env.state, 1, (Math.random() - 0.5) * env.S() * 0.14, p.y - CY(env.H()) - env.S() * 0.2 + Math.random() * 20, { vy: 120 + Math.random() * 120, vx: (Math.random() - 0.5) * 40, life: 0.5, size: 2.2, color: '#ffffff', kind: 'salt' });
           if (typed === target) end(numberAccuracy(target, typed, wrong) * grv.factor());
         } else { wrong++; sfx('miss'); wobble = performance.now(); }
@@ -335,8 +346,9 @@ const RUNNERS = {
       pose() { const p = panPos(env), S = env.S(); return { R: { x: p.x + S * 0.04, y: p.y - S * 0.16, a: -1.9, grip: 0.9 } }; },
       draw(g) {
         keycaps(g, env, [...target], typed.length, pressT, wobble, `${target} ${step.params.unit}`);
+        if (touchUI()) drawPad(g, padKeys(env, DIGITS));
         if (wrong) pill(g, env.W() / 2, env.H() * 0.955, `${wrong} wrong key${wrong > 1 ? 's' : ''}`, '#fff', '#c0392bdd');
-        hint(g, env, 'Type the number, one key per beat');
+        hint(g, env, touchUI() ? 'Tap the number, one key per beat' : 'Type the number, one key per beat');
       },
     };
   },
@@ -564,6 +576,26 @@ function pill(g, x, y, text, color, bg, size = 16) {
 }
 function hint(g, env, text) { pill(g, env.W() / 2, Math.max(140, env.H() * 0.2) + (/marker|speed/.test(text) ? 52 : 0), text, '#fff', 'rgba(15,12,20,.72)', 17); }
 function spawn(st, station, x, y, o) { st.parts.push({ st: station, x, y, vx: o.vx ?? 0, vy: o.vy ?? 0, g: o.g ?? 0, life: o.life, max: o.life, size: o.size, color: o.color, kind: o.kind }); }
+
+// Phones have no keyboard: the typing steps show big tap keys, stacked just above the keycaps.
+const touchUI = () => matchMedia('(pointer: coarse)').matches;
+function padKeys(env, labels) { // fixed spot for every word length, so the keys never jump
+  const W = env.W(), H = env.H(), per = Math.min(5, labels.length), rows = Math.ceil(labels.length / per), gap = 10;
+  const s = Math.min(72, (W * 0.92 - (per - 1) * gap) / per), cap = Math.min(92, W * 0.22);
+  const bottom = H * 0.83 - cap * 2 - 14, y0 = bottom - rows * s - (rows - 1) * gap;
+  return labels.map((l, i) => {
+    const r = Math.floor(i / per), n = Math.min(per, labels.length - r * per), x0 = W / 2 - (n * s + (n - 1) * gap) / 2;
+    return { l, x: x0 + (i % per) * (s + gap), y: y0 + r * (s + gap), s };
+  });
+}
+function padHit(keys, x, y) { return keys.find((k) => x >= k.x - 4 && x <= k.x + k.s + 4 && y >= k.y - 4 && y <= k.y + k.s + 4)?.l; }
+function drawPad(g, keys) {
+  for (const k of keys) {
+    g.fillStyle = 'rgba(20,18,26,.82)'; rr(g, k.x, k.y, k.s, k.s, k.s * 0.22); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = '#fff'; g.font = `700 ${Math.round(k.s * 0.5)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k.l, k.x + k.s / 2, k.y + k.s / 2 + 1);
+  }
+}
 
 // Black-lettered keycaps that press down as you type.
 function keycaps(g, env, keys, idx, pressT, wobble, card) {

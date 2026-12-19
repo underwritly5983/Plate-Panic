@@ -157,3 +157,18 @@ body:not(.in-menu) #menu3d, body:not(.in-menu) #menuShade { display: none; }
 #freestyle.fight #cookOpts, #freestyle:not(.fight) #fightOpts { display: none; }
 #chefPitch { flex: 1; accent-color: #ffb86b; }
 .glove { width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+
+/* ---------- Phones: taps never scroll the game; the menu is one scrolling column, chef panel under Play ---------- */
+#c2d, #c3d { touch-action: none; }
+@media (max-width: 700px) {
+  body.in-menu #stage { overflow-y: auto; }
+  #menu3d, #menuShade { position: fixed; }
+  #menuShade { background: rgba(14,12,20,.6); }
+  #menu { position: relative; width: 100%; padding: 22px 16px 12px; justify-content: flex-start; gap: 10px; }
+  #menu h1 { font-size: 42px; margin-bottom: 6px; }
+  #difficulties { max-height: 40vh; padding-right: 6px; }
+  #difficulties button { font-size: 16px; padding: 0 10px; gap: 6px; }
+  #difficulties button > small { font-size: 12px; white-space: nowrap; }
+  #difficulties button[aria-checked="true"], #difficulties button:hover { transform: none; }
+  #freestyle { position: relative; right: auto; top: auto; bottom: auto; transform: none; width: auto; max-height: none; margin: 0 12px 28px; padding: 18px; }
+}
