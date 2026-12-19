@@ -86,7 +86,7 @@ function part(geo, mat, x = 0, y = 0, z = 0, outline = 0.03) {
   if (outline && !flatPeople) { const o = new THREE.Mesh(geo, OUTLINE); o.scale.setScalar(1 + outline); m.add(o); }
   return m;
 }
-const sph = (r) => new THREE.SphereGeometry(r, 32, 24);
+const sph = (r) => new THREE.SphereGeometry(r, flatPeople ? 48 : 32, flatPeople ? 32 : 24);
 const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 8, 20);
 
 const SKINS = [0xf3c9a4, 0xe0a57a, 0xb97a52, 0x8a5a3c, 0xffd9b8];
@@ -100,7 +100,8 @@ function makePerson(opts) {
 function buildPerson({ skin, hair, outfit, critic = false, seed = 1, look = {} }) {
   rngSeed = seed * 7919 + 11;
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const skinM = toon(skin), outfitM = toon(outfit), pants = toon(critic ? 0x23232f : 0x3a3f4a);
+  // skin is one flat colour: a clean round head with no shading bands across the face
+  const skinM = new THREE.MeshBasicMaterial({ color: skin }), outfitM = toon(outfit), pants = toon(critic ? 0x23232f : 0x3a3f4a);
   const legs = [-0.11, 0.11].map((x) => { const p = new THREE.Group(); p.position.set(x, 0.82, 0); p.add(part(cap(0.075, 0.5), pants, 0, -0.38, 0)); p.add(part(new THREE.SphereGeometry(0.09, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), toon(0x2a1d16), 0, -0.74, 0.04)); body.add(p); return p; });
   const torso = part(cap(0.25, 0.42), outfitM, 0, 1.18, 0); torso.scale.set(look.body === 'round' ? 1.25 : look.body === 'muscle' ? 1.35 : look.body === 'slim' || look.body === 'chap' ? 0.85 : 1, look.body === 'tall' ? 1.12 : 1, 0.8 * (look.body === 'round' ? 1.2 : 1)); body.add(torso);
   if (critic) {
@@ -119,7 +120,7 @@ function buildPerson({ skin, hair, outfit, critic = false, seed = 1, look = {} }
     const brow = part(cap(0.012, 0.06), toon(hair), s * 0.085, 0.115, 0.215, 0); brow.rotation.z = Math.PI / 2 + s * (critic ? 0.35 : 0.1); head.add(brow);
     const ear = part(sph(0.05), skinM, s * 0.235, 0, 0); ear.scale.z = 0.6; head.add(ear);
   }
-  head.add(part(sph(0.045), toon(new THREE.Color(skin).offsetHSL(0, 0.05, -0.06).getHex()), 0, -0.035, 0.24, 0.05));
+  head.add(part(sph(0.045), new THREE.MeshBasicMaterial({ color: new THREE.Color(skin).offsetHSL(0, 0.05, -0.06) }), 0, -0.035, 0.24, 0.05));
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 8, 20, Math.PI), new THREE.MeshBasicMaterial({ color: 0x7a1f2b })); mouth.position.set(0, -0.11, 0.205); mouth.rotation.z = Math.PI; head.add(mouth);
   const hairM = toon(hair);
   if (critic) dressCritic(head, hairM, look);

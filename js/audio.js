@@ -404,6 +404,9 @@ export function sfx(name) {
   else if (name === 'ouch') { hit(b, t, 220, 90, 0.18, 0.5, 'sawtooth'); noise(b, t, 0.1, 0.4, 900, 'lowpass'); }
   else if (name === 'bell') { for (let i = 0; i < 3; i++) { tone(b, 'sine', 1180, t + i * 0.28, 0.9, 0.3, 6000); tone(b, 'sine', 2950, t + i * 0.28, 0.5, 0.08, 8000); } }
   else if (name === 'cheer') { noise(b, t, 1.4, 0.32, 1200, 'bandpass', 0.6, undefined, 0.15); noise(b, t + 0.1, 1.2, 0.2, 2400, 'bandpass', 0.8, undefined, 0.2); }
+  else if (name === 'boing') { hit(b, t, 180, 520, 0.35, 0.4, 'sine'); hit(b, t + 0.05, 260, 700, 0.25, 0.15, 'triangle'); }
+  else if (name === 'launch') { hit(b, t, 120, 1400, 0.9, 0.35, 'sawtooth'); noise(b, t, 1.0, 0.3, 1800, 'bandpass'); }
+  else if (name === 'twinkle') { for (let i = 0; i < 4; i++) tone(b, 'sine', 1760 * (1 + i * 0.25), t + i * 0.07, 0.4, 0.15); }
   else if (name === 'ooh') { for (let i = 0; i < 6; i++) tone(b, 'sawtooth', 180 + i * 37, t, 0.7, 0.03, 700, 0.12); }
 }
 // Mechanical clock: a sharp noise transient, a short ring and a little body thump.
