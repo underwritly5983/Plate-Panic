@@ -14,3 +14,17 @@ export const beatAccuracy = (js) => (js.length ? js.reduce((a, j) => a + BEAT_VA
 
 export const swipeAccuracy = (avgDev, completed, tol) => (completed ? clamp01(1 - avgDev / (2 * tol)) : 0);
 export const averageCuts = (accs) => (accs.length ? accs.reduce((a, b) => a + b, 0) / accs.length : 0);
+
+// How well a swipe follows a line segment: coverage (0..1 of its length crossed) and the
+// average sideways distance of the samples that are over the segment (wind-up and follow-through don't count).
+export function strokeFit(stroke, { ax, ay, bx, by }) {
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+  let lo = 1, hi = 0, dev = 0, n = 0;
+  for (const [x, y] of stroke) {
+    const t = ((x - ax) * dx + (y - ay) * dy) / (len * len);
+    if (t < -0.05 || t > 1.05) continue;
+    lo = Math.min(lo, Math.max(0, t)); hi = Math.max(hi, Math.min(1, t));
+    dev += Math.abs((x - ax) * dy - (y - ay) * dx) / len; n++;
+  }
+  return { coverage: n ? hi - lo : 0, avgDev: n ? dev / n : Infinity };
+}

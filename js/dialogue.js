@@ -1,23 +1,12 @@
-// Name prompt + visual-novel dialogue bar. All user text goes through textContent.
-import { sanitizeName } from './settings.js';
+// Visual-novel dialogue bar with talking blips. All user text goes through textContent.
+import { blip } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const SCENE_BAR = { blossom: 'pink', autumn: 'wood', japanese: 'paper', urban: 'midnight', rural: 'wood' };
 export const barClass = (style, scene) => 'bar-' + (style === 'scene' ? SCENE_BAR[scene] ?? 'pink' : style);
 
-export function askName() {
-  const form = $('nameBox'), input = $('nameInput');
-  form.hidden = false; input.value = ''; setTimeout(() => input.focus(), 30);
-  // each typed letter shows as a keycap under the field
-  const caps = $('nameCaps');
-  const showCaps = () => caps.replaceChildren(...[...input.value].map((ch) => Object.assign(document.createElement('span'), { textContent: ch === ' ' ? '\u00a0' : ch })));
-  input.oninput = showCaps; showCaps();
-  return new Promise((resolve) => {
-    form.onsubmit = (e) => { e.preventDefault(); form.hidden = true; form.onsubmit = null; resolve(sanitizeName(input.value)); };
-  });
-}
-
-export function say(speaker, lines, barCls) {
+// voice: { pitch, vowel, wave } — a short vowel blip every couple of letters, Undertale-style
+export function say(speaker, lines, barCls, voice = null) {
   const box = $('dialogue'), text = $('dlgText');
   box.className = barCls; box.hidden = false; $('dlgName').textContent = speaker;
   return new Promise((resolve) => {
@@ -25,7 +14,7 @@ export function say(speaker, lines, barCls) {
     const line = () => {
       const full = lines[i]; shown = 0; box.classList.remove('ready');
       clearInterval(timer);
-      timer = setInterval(() => { shown++; text.textContent = full.slice(0, shown); if (shown >= full.length) { clearInterval(timer); box.classList.add('ready'); } }, 1000 / 35);
+      timer = setInterval(() => { shown++; text.textContent = full.slice(0, shown); if (voice && shown % 2 === 0 && /[\p{L}\p{N}]/u.test(full[shown - 1])) blip(voice); if (shown >= full.length) { clearInterval(timer); box.classList.add('ready'); } }, 1000 / 35);
     };
     const advance = (e) => {
       if (e.type === 'keydown' && (e.repeat || (e.code !== 'Space' && e.code !== 'Enter'))) return;
@@ -48,8 +37,8 @@ const ORDERS = {
   ramen: ['Tonkotsu ramen. Rich broth, fresh onions, a perfect egg.', "Ramen. And I mean REAL ramen. Don't disappoint me."],
   pancakes: ['Pancakes. Fluffy, golden, with butter and syrup.', "A stack of pancakes. Simple? Then it'd better be flawless."],
 };
-export function criticLines(name, dish) {
-  return [`Ah, the chef! I am ${name}. Perhaps you've heard of me.`, pick(['I have eaten at every restaurant in this city.', 'My reviews have closed better kitchens than this.', "Let's see what this place is made of."]), pick(ORDERS[dish])];
+export function criticLines(critic, restaurantName, dish) {
+  return [`Ah, the chef of ${restaurantName}! I am ${critic.name}.`, critic.expects, pick(['I have eaten at every restaurant in this city.', 'My reviews have closed better kitchens than this.', "Let's see what this place is made of."]), pick(ORDERS[dish])];
 }
 
 const VERDICTS = {

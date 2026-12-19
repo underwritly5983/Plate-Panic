@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chef vs. Critic</title>
-  <meta name="claude:search" content="A first-person cooking game in the browser set in a 3D bistro called Chez Fourchette. You push through the kitchen doors, shake hands with a cartoon food critic and name them, then cook steak, ramen or pancakes through quick minigames: knob turns, keycap typing, rhythm taps, big-knife swipes, pours and flips. A score out of 1000 earns a letter grade. Five scenes, other diners, original synth music, visual-novel dialogue.">
+  <title>Plate Panic</title>
+  <meta name="claude:search" content="Plate Panic, a first-person cooking game in the browser. Ten 3D restaurants from a US burger joint, a Mexican food truck and a Japanese sushi bar to a fine-dining room, each with its own critic, chef, music and talking voices. Shake hands, then cook steak, ramen or pancakes in quick minigames before the clock runs out. Earn coins by grade and spend them in a daily shop on knife skins, cursor trails, chef attire and restaurant atmospheres. Freestyle mode lets you name and style your own chef and pick any restaurant.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap">
@@ -28,13 +28,6 @@
     <div id="prompt" hidden></div>
     <div id="dim" hidden></div>
 
-    <form id="nameBox" hidden>
-      <label for="nameInput">What's the critic's name?</label>
-      <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false" placeholder="The Critic">
-      <div id="nameCaps" aria-hidden="true"></div>
-      <button type="submit">Confirm</button>
-    </form>
-
     <div id="dialogue" hidden>
       <div id="dlgName"></div>
       <div id="dlgBox"><span id="dlgText"></span><span id="dlgNext">▼</span></div>
@@ -42,23 +35,49 @@
 
     <div id="menuShade"></div>
     <section id="menu">
-      <p class="eyebrow">Tonight at <b>Chez Fourchette</b></p>
-      <h1>Chef <span>vs.</span> Critic</h1>
+      <p class="eyebrow">Tonight at <b id="menuRest">Chez Fourchette</b></p>
+      <h1>Plate <span>Panic</span></h1>
       <div id="difficulties" role="radiogroup" aria-label="Difficulty"></div>
       <button id="playBtn" disabled>Play</button>
       <p id="playHint">Pick a difficulty</p>
-      <button id="settingsBtn" class="ghost">Settings</button>
+      <div class="row2"><button id="shopBtn" class="ghost">🛒 Shop <span class="coins"></span></button><button id="settingsBtn" class="ghost">⚙️ Settings</button></div>
       <p id="bestLine"></p>
+    </section>
+
+    <aside id="freestyle" hidden>
+      <h2>🎨 Your chef</h2>
+      <label class="field">🏷️ Name <input id="chefName" maxlength="16" autocomplete="off" spellcheck="false"></label>
+      <label class="field">🎚️ Voice pitch <input type="range" id="chefPitch" min="80" max="600" step="5"><output id="pitchVal"></output></label>
+      <div class="field">🗣️ Voice sound <div id="vowels" class="chips"></div></div>
+      <label class="field">👕 Coat color <input type="color" id="chefCoat"></label>
+      <h2>🍽️ Restaurant</h2>
+      <div class="restWrap">
+        <div id="restList" role="radiogroup" aria-label="Restaurant"></div>
+        <div id="previewBox"><canvas id="previewCanvas"></canvas><b id="previewName"></b><small id="previewCritic"></small><p class="hint">Hover a restaurant to look around</p></div>
+      </div>
+    </aside>
+
+    <section id="shop" hidden>
+      <header><h2>🛒 Daily shop</h2><span class="coins"></span><span id="offersReset"></span></header>
+      <div id="offers"></div>
+      <header><h2>🎒 Inventory</h2>
+        <button id="invFilterBtn" class="ghost" aria-expanded="false" aria-controls="invFilters"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 4h18l-7 8v6l-4 2v-8z"/></svg> Sort by</button>
+        <input id="invSearch" type="search" placeholder="🔍 Search" autocomplete="off">
+      </header>
+      <div id="invFilters" hidden><div id="invTypes" class="chips"></div>
+        <label>↕️ <select id="invSort"><option value="type">🗂️ Type</option><option value="name">🔤 Name</option><option value="price">🪙 Price</option></select></label></div>
+      <div id="invGrid"></div>
+      <button id="shopClose">✔️ Done</button>
     </section>
 
     <section id="settings" hidden>
       <h2>Settings</h2>
-      <label>Walls <select id="setTheme"><option value="light">Light shade</option><option value="dark">Dark shade</option></select></label>
-      <label>Flashing lights (impact frames) <input type="checkbox" id="setFlashing"></label>
-      <label>Scene <select id="setScene"></select></label>
-      <label>Song <select id="setSong"></select></label>
-      <label>Dialogue bar <select id="setBar"></select></label>
-      <label>Volume <input type="range" id="setVolume" min="0" max="1" step="0.05"></label>
+      <label>🧱 Walls <select id="setTheme"><option value="light">☀️ Light shade</option><option value="dark">🌙 Dark shade</option></select></label>
+      <label>⚡ Flashing lights (impact frames) <input type="checkbox" id="setFlashing"></label>
+      <label>🌳 Outside view <select id="setScene"></select></label>
+      <label>🎵 Song <select id="setSong"></select></label>
+      <label>💬 Dialogue bar <select id="setBar"></select></label>
+      <label>🔊 Volume <input type="range" id="setVolume" min="0" max="1" step="0.05"></label>
       <button id="settingsClose">Done</button>
     </section>
 
@@ -66,9 +85,10 @@
       <div id="resGrade"></div>
       <div id="resLine"></div>
       <div id="resScore"></div>
+      <div id="resCoins"></div>
       <ul id="resBreakdown"></ul>
       <p id="resMeta"></p>
-      <div class="row"><button id="againBtn">Play again</button><button id="menuBtn" class="ghost">Menu</button></div>
+      <div class="row"><button id="againBtn">🔁 Play again</button><button id="menuBtn" class="ghost">🏠 Menu</button></div>
     </section>
 
     <div id="flash"></div>

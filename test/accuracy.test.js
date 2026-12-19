@@ -39,3 +39,14 @@ test('numberPartial: digits typed so far count on timeout', async () => {
   assert.equal(numberPartial('12', '1', 1), 0.4);
   assert.equal(numberPartial('12', '', 0), 0);
 });
+
+test('strokeFit: only the part of the swipe over the line counts toward deviation', async () => {
+  const { strokeFit } = await import('../js/accuracy.js');
+  const line = { ax: 0, ay: 0, bx: 100, by: 0 };
+  // a perfect cut that starts far left and swings in from below before reaching the line
+  const stroke = [[-80, 60], [-40, 30], [0, 0], [25, 0], [50, 0], [75, 0], [100, 0]];
+  const { coverage, avgDev } = strokeFit(stroke, line);
+  assert.equal(coverage, 1);
+  assert.equal(avgDev, 0);
+  assert.equal(strokeFit([[0, 10], [100, 10]], line).avgDev, 10);
+});

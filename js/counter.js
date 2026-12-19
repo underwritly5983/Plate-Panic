@@ -2,7 +2,7 @@
 import { DISHES } from './dishes.js';
 import { DIFFICULTIES } from './config.js';
 import { createRoundTimer } from './timer.js';
-import { zoneAccuracy, typeAccuracy, numberAccuracy, numberPartial, judgeBeat, beatAccuracy, swipeAccuracy, averageCuts } from './accuracy.js';
+import { zoneAccuracy, typeAccuracy, numberAccuracy, numberPartial, judgeBeat, beatAccuracy, swipeAccuracy, averageCuts, strokeFit } from './accuracy.js';
 import { nextBeatTimes, audioNow, setIntensity, sfx } from './audio.js';
 import { impact } from './fx.js';
 
@@ -15,7 +15,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FONT = 'Fredoka, Nunito, system-ui, sans-serif';
 const TILE = { blossom: ['#f9dfe6', '#e9b8c6'], autumn: ['#f1d3b3', '#d59a6a'], japanese: ['#3c4a3a', '#2a3529'], urban: ['#2a2c31', '#17181b'], rural: ['#e7f0df', '#b8cfa6'] };
 
-export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blossom' }) {
+// skin: { phys, shape, color, trail, coat } from the shop's equipped items
+export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blossom', skin = {} }) {
   const dish = DISHES[dishId], diff = DIFFICULTIES[mode];
   const g = canvas.getContext('2d');
   let W = 0, H = 0;
@@ -38,6 +39,8 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
     knobAngle: -135, flipT: 0, bumpT: 0, whisk: 0, parts: [], fx: [],
     pointer: { x: innerWidth * 0.6, y: innerHeight * 0.5, down: false, trail: [], tilt: 0 },
     hands: { L: { x: 0, y: 0, a: 0 }, R: { x: 0, y: 0, a: 0 } }, handsDown: 1, tilt: 0, zoom: 1, blur: 0, fade: 0,
+    skin: { phys: { lag: 0, wobble: 0, len: 1 }, shape: 'knife-classic', color: '#d9dee4', trail: null, coat: '#ffffff', ...skin },
+    knife: null, trailParts: [],
   };
   const hit = async (sound = 'hit') => {
     sfx(sound);
@@ -58,7 +61,9 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
     g.filter = 'none';
     state.runner?.under?.(g, now);
     drawHands(g, W, H, S, state, dt);
+    state.runner?.tick?.();
     g.restore();
+    drawTrail(g, state, dt);
     state.runner?.draw?.(g, now);
     drawFx(g, state);
     if (state.fade > 0.01) { g.fillStyle = `rgba(10,8,12,${state.fade})`; g.fillRect(0, 0, W, H); }
@@ -68,17 +73,19 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
     raf = requestAnimationFrame(frame);
   };
   const timeEl = $('roundTime'), fillEl = $('stepFill');
+  let lastSec = null;
   const fmt = (s) => (s < 10 && diff.seconds ? s.toFixed(1) : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
   const updateHud = () => {
     const rem = round.remaining();
     timeEl.textContent = fmt(rem ?? round.elapsed());
-    timeEl.classList.toggle('low', rem != null && rem < 10);
+    timeEl.classList.toggle('low', rem != null && rem < 15);
+    if (rem != null && rem > 0 && Math.ceil(rem) !== lastSec) { if (lastSec != null) sfx(rem < 15 ? 'tickUrgent' : Math.ceil(rem) % 2 ? 'tick' : 'tock'); lastSec = Math.ceil(rem); }
     if (diff.stepLimit) fillEl.style.width = `${(stepT.remaining() / diff.stepLimit) * 100}%`;
   };
 
   // --- input routing to the active minigame
   const pt = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const track = (x, y) => { const p = state.pointer; p.tilt = lerp(p.tilt, clamp((x - p.x) * 0.02, -0.5, 0.5), 0.3); p.x = x; p.y = y; if (p.down) p.trail.push({ x, y, t: performance.now() }); };
+  const track = (x, y) => { const p = state.pointer; p.tilt = lerp(p.tilt, clamp((x - p.x) * 0.02, -0.5, 0.5), 0.3); p.x = x; p.y = y; };
   const onDown = (e) => { canvas.setPointerCapture?.(e.pointerId); const [x, y] = pt(e); state.pointer.down = true; state.pointer.trail = []; track(x, y); state.runner?.down?.(x, y); };
   const onMove = (e) => { const [x, y] = pt(e); track(x, y); state.runner?.move?.(x, y); };
   const onUp = (e) => { state.pointer.down = false; state.runner?.up?.(...pt(e)); };
@@ -299,18 +306,12 @@ const RUNNERS = {
     const { end, forceEnd } = once(env, () => accs.reduce((a, b) => a + b, 0) / n);
     return {
       forceEnd,
-      down(x, y) { stroke = [[x, y]]; },
-      move(x, y) { stroke?.push([x, y]); },
+      down() { stroke = []; },
+      tick() { const kn = env.state.knife; if (stroke && kn) stroke.push([kn.cx, kn.cy]); },
       up() {
         if (!stroke || stroke.length < 3) { stroke = null; return; }
-        const k = accs.length, { ax, ay, bx, by } = line(k), dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
-        let lo = 1, hi = 0, dev = 0;
-        for (const [x, y] of stroke) {
-          const t = clamp(((x - ax) * dx + (y - ay) * dy) / (len * len), 0, 1);
-          lo = Math.min(lo, t); hi = Math.max(hi, t);
-          dev += Math.abs((x - ax) * dy - (y - ay) * dx) / len;
-        }
-        const coverage = hi - lo, avgDev = dev / stroke.length; stroke = null;
+        const k = accs.length, { ax, ay, bx, by } = line(k);
+        const { coverage, avgDev } = strokeFit(stroke, { ax, ay, bx, by }); stroke = null;
         if (coverage < 0.3) return; // a tap or tiny scratch isn't a cut
         accs.push(swipeAccuracy(avgDev, coverage >= 0.75, tol));
         env.state.cutT[`${step.id}${k}`] = performance.now();
@@ -480,13 +481,6 @@ function drawFx(g, st) {
     g.save(); g.globalAlpha = 1 - u; g.shadowColor = '#bfe6ff'; g.shadowBlur = 20; g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineWidth = 7 * (1 - u) + 1;
     const ex = (f.bx - f.ax) * 0.25, ey = (f.by - f.ay) * 0.25;
     g.beginPath(); g.moveTo(f.ax - ex, f.ay - ey); g.lineTo(f.bx + ex, f.by + ey); g.stroke(); g.restore();
-  }
-  // knife trail
-  const tr = st.pointer.trail = st.pointer.trail.filter((p) => now - p.t < 140);
-  if (tr.length > 1) {
-    g.save(); g.lineCap = 'round';
-    for (let i = 1; i < tr.length; i++) { const a = 1 - (now - tr[i].t) / 140; g.strokeStyle = `rgba(220,240,255,${a * 0.8})`; g.lineWidth = a * 12; g.beginPath(); g.moveTo(tr[i - 1].x, tr[i - 1].y); g.lineTo(tr[i].x, tr[i].y); g.stroke(); }
-    g.restore();
   }
 }
 
@@ -961,9 +955,18 @@ function drawHands(g, W, H, S, st, dt) {
   let R = pose.R ?? { x: W * 0.84, y: H * 1.12, a: -2.2, grip: 0.3 }, L = pose.L ?? { x: W * 0.16, y: H * 1.12, a: -0.9, grip: 0.3 };
   let knife = null;
   if (pose.knife) {
-    const p = st.pointer, ang = KNIFE_BASE + p.tilt * 0.6, Lk = S * 0.5;
-    const hx = p.x + Math.cos(ang) * -Lk * 0.78 - Math.sin(ang) * -Lk * 0.02, hy = p.y + Math.sin(ang) * -Lk * 0.78 + Math.cos(ang) * -Lk * 0.02;
-    knife = { x: p.x, y: p.y, ang, L: Lk }; R = { x: hx, y: hy, a: ang, grip: 1 };
+    const p = st.pointer, ph = st.skin.phys, Lk = S * 0.5 * ph.len;
+    // heavy blades trail the cursor, floppy ones overshoot and wobble
+    const kn = st.knife ??= { x: p.x, y: p.y, ang: KNIFE_BASE, av: 0 };
+    const follow = ph.lag ? 1 - Math.pow(ph.lag * 0.9, dt * 20) : 1, px = kn.x;
+    kn.x = lerp(kn.x, p.x, follow); kn.y = lerp(kn.y, p.y, follow);
+    const target = KNIFE_BASE + p.tilt * 0.6 + clamp((kn.x - px) * 0.004 * (ph.lag * 3 + ph.wobble * 4), -0.6, 0.6);
+    kn.av += ((target - kn.ang) * 260 - kn.av * (34 * (1 - ph.wobble) + 5)) * dt; kn.ang += kn.av * dt;
+    const ang = kn.ang;
+    const off2 = Lk * (SHAPES[st.skin.shape] ?? SHAPES['knife-classic']).hb / 2; // the handle sits on the blade's centerline
+    const hx = kn.x + Math.cos(ang) * -Lk * 0.71 - Math.sin(ang) * off2, hy = kn.y + Math.sin(ang) * -Lk * 0.71 + Math.cos(ang) * off2;
+    kn.cx = kn.x; kn.cy = kn.y + down * H * 0.55; // the middle of the cutting edge sits on the cursor
+    knife = { x: kn.x, y: kn.y, ang, L: Lk }; R = { x: hx, y: hy, a: ang, grip: 1 };
     L = { x: W / 2 - S * 0.3, y: CY(H) + S * 0.05, a: -0.6, grip: 0.5 };
   }
   for (const [h, tgt] of [[st.hands.R, R], [st.hands.L, L]]) {
@@ -972,24 +975,25 @@ function drawHands(g, W, H, S, st, dt) {
     h.x = lerp(h.x, tgt.x, snap); h.y = lerp(h.y, tgt.y, snap); h.a = lerp(h.a, tgt.a, snap); h.grip = tgt.grip;
   }
   const off = down * H * 0.55;
-  if (knife) { drawKnife(g, knife.x, knife.y + off, knife.ang, knife.L); knifeHandle(g, knife.x, knife.y + off, knife.ang, knife.L); }
-  arm(g, st.hands.L.x, st.hands.L.y + off + idle, st.hands.L.a, -W * 0.04, H * 1.15, S, st.hands.L.grip, false);
-  arm(g, st.hands.R.x, st.hands.R.y + off - idle, st.hands.R.a, W * 1.04, H * 1.15, S, st.hands.R.grip, true);
+  if (!pose.knife) st.knife = null;
+  if (knife) { drawKnife(g, knife.x, knife.y + off, knife.ang, knife.L, { ...st.skin, bend: st.knife?.av ?? 0 }, st.pointer.down); knifeHandle(g, knife.x, knife.y + off, knife.ang, knife.L, st.skin.shape); }
+  arm(g, st.hands.L.x, st.hands.L.y + off + idle, st.hands.L.a, -W * 0.04, H * 1.15, S, st.hands.L.grip, false, st.skin.coat);
+  arm(g, st.hands.R.x, st.hands.R.y + off - idle, st.hands.R.a, W * 1.04, H * 1.15, S, st.hands.R.grip, true, st.skin.coat);
   if (pose.spatula) spatula(g, st.hands.R.x, st.hands.R.y + off, S);
 }
 
-function arm(g, hx, hy, a, sx, sy, S, grip, right) {
+function arm(g, hx, hy, a, sx, sy, S, grip, right, coat = '#ffffff') {
   const s = S * 0.15; // hand size
   const wx = hx - Math.cos(a) * s * 0.35, wy = hy - Math.sin(a) * s * 0.35;
   // sleeve: a tapered white tube from off-screen shoulder to the wrist
   const dx = wx - sx, dy = wy - sy, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
   const w0 = S * 0.09, w1 = S * 0.05;
-  const sl = g.createLinearGradient(sx + nx * w0, sy + ny * w0, sx - nx * w0, sy - ny * w0); sl.addColorStop(0, '#ffffff'); sl.addColorStop(0.6, '#eceff2'); sl.addColorStop(1, '#c9ced4');
+  const sl = g.createLinearGradient(sx + nx * w0, sy + ny * w0, sx - nx * w0, sy - ny * w0); sl.addColorStop(0, shadeHex(coat, 0.08)); sl.addColorStop(0.6, shadeHex(coat, -0.06)); sl.addColorStop(1, shadeHex(coat, -0.2));
   g.fillStyle = sl; g.beginPath(); g.moveTo(sx + nx * w0, sy + ny * w0); g.quadraticCurveTo((sx + wx) / 2 + nx * w0 * 0.9, (sy + wy) / 2 + ny * w0 * 0.9, wx + nx * w1, wy + ny * w1); g.lineTo(wx - nx * w1, wy - ny * w1); g.quadraticCurveTo((sx + wx) / 2 - nx * w0 * 0.9, (sy + wy) / 2 - ny * w0 * 0.9, sx - nx * w0, sy - ny * w0); g.closePath(); g.fill();
   g.strokeStyle = 'rgba(150,160,170,.45)'; g.lineWidth = 2;
   for (let k = 1; k < 4; k++) { const t = 0.25 + k * 0.15, px = lerp(sx, wx, t), py = lerp(sy, wy, t), ww = lerp(w0, w1, t) * 0.7; g.beginPath(); g.moveTo(px + nx * ww, py + ny * ww); g.quadraticCurveTo(px + dx / len * 10, py + dy / len * 10, px - nx * ww * 0.4, py - ny * ww * 0.4); g.stroke(); }
   // cuff
-  g.fillStyle = '#f7f8f9'; g.save(); g.translate(wx, wy); g.rotate(Math.atan2(dy, dx)); rr(g, -S * 0.03, -w1 * 1.08, S * 0.035, w1 * 2.16, 6); g.fill(); g.strokeStyle = 'rgba(0,0,0,.1)'; g.stroke(); g.restore();
+  g.fillStyle = shadeHex(coat, 0.04); g.save(); g.translate(wx, wy); g.rotate(Math.atan2(dy, dx)); rr(g, -S * 0.03, -w1 * 1.08, S * 0.035, w1 * 2.16, 6); g.fill(); g.strokeStyle = 'rgba(0,0,0,.1)'; g.stroke(); g.restore();
   hand(g, hx, hy, a, s, grip, right);
 }
 
@@ -1013,29 +1017,100 @@ function hand(g, x, y, a, s, grip, right) {
   g.restore();
 }
 
-function drawKnife(g, x, y, ang, L) {
-  g.save(); g.translate(x, y); g.rotate(ang); g.scale(1, -1); // +x points to the tip, the edge faces the food
-  const hb = L * 0.12;
-  g.translate(-L * 0.12, -hb * 0.35);
-  const blade = g.createLinearGradient(0, -hb / 2, 0, hb / 2); blade.addColorStop(0, '#9aa4ae'); blade.addColorStop(0.35, '#f3f6f9'); blade.addColorStop(0.7, '#c5ccd3'); blade.addColorStop(1, '#eef2f5');
-  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 14; g.shadowOffsetY = 8;
-  g.fillStyle = blade; g.beginPath();
-  g.moveTo(-L * 0.42, -hb / 2); g.lineTo(L * 0.36, -hb * 0.28); g.quadraticCurveTo(L * 0.5, -hb * 0.1, L * 0.52, hb * 0.08);
-  g.quadraticCurveTo(L * 0.3, hb * 0.55, -L * 0.42, hb / 2); g.closePath(); g.fill();
+// Local frame: +x toward the tip, the cutting edge runs along y = 0, the spine is at negative y.
+// The middle of the edge sits on the cursor: that is the part that cuts.
+const SHAPES = {
+  'knife-classic': { hb: 0.12, handle: ['#3a302a', '#1e1a18', '#0d0b0a'], rivets: true },
+  'knife-cleaver': { hb: 0.26, handle: ['#9a6a3f', '#7a4f2c', '#5a3a20'], rivets: true },
+  'knife-santoku': { hb: 0.14, handle: ['#d8b98a', '#b8915e', '#8f6c3f'], rivets: false },
+  'knife-katana': { hb: 0.075, handle: ['#2b2b33', '#1b1b22', '#0d0d12'], rivets: false, guard: true },
+  'knife-fillet': { hb: 0.07, handle: ['#ff9f43', '#ee7f1f', '#c9620c'], rivets: true },
+  'knife-butter': { hb: 0.1, handle: ['#fafafa', '#e6e6e6', '#cfcfcf'], rivets: false },
+};
+function bladePath(g, shape, L, hb, bend) {
+  const b = (x) => bend * (x / L + 0.42) ** 2 * L * 0.12; // floppy blades curve with their swing
+  g.beginPath();
+  if (shape === 'knife-cleaver') { g.moveTo(-L * 0.42, -hb); g.lineTo(L * 0.44, -hb); g.lineTo(L * 0.47, 0); g.lineTo(-L * 0.42, 0); }
+  else if (shape === 'knife-santoku') { g.moveTo(-L * 0.42, -hb); g.lineTo(L * 0.28, -hb); g.quadraticCurveTo(L * 0.46, -hb * 0.9, L * 0.52, -hb * 0.05); g.lineTo(-L * 0.42, 0); }
+  else if (shape === 'knife-butter') { g.moveTo(-L * 0.42, -hb); g.lineTo(L * 0.4, -hb); g.arc(L * 0.4, -hb / 2, hb / 2, -Math.PI / 2, Math.PI / 2); g.lineTo(-L * 0.42, 0); }
+  else if (shape === 'knife-katana' || shape === 'knife-fillet') {
+    const n = 16; g.moveTo(-L * 0.42, -hb + b(-L * 0.42));
+    for (let i = 1; i <= n; i++) { const x = -L * 0.42 + (L * 0.94 * i) / n; g.lineTo(x, -hb * (1 - (i / n) ** 6) + b(x)); }
+    for (let i = n; i >= 0; i--) { const x = -L * 0.42 + (L * 0.94 * i) / n; g.lineTo(x, b(x)); }
+  } else { g.moveTo(-L * 0.42, -hb); g.lineTo(L * 0.36, -hb * 0.78); g.quadraticCurveTo(L * 0.5, -hb * 0.6, L * 0.52, -hb * 0.42); g.quadraticCurveTo(L * 0.3, hb * 0.05, -L * 0.42, 0); }
+  g.closePath();
+}
+function drawKnife(g, x, y, ang, L, skin, cutting) {
+  const shape = SHAPES[skin.shape] ? skin.shape : 'knife-classic', hb = L * SHAPES[shape].hb, bend = shape === 'knife-fillet' ? clamp((skin.bend ?? 0) * 0.02, -1, 1) : 0;
+  const col = skin.color === 'rainbow' ? `hsl(${(performance.now() / 8) % 360} 80% 72%)` : skin.color ?? '#d9dee4';
+  g.save(); g.translate(x, y); g.rotate(ang); g.scale(1, -1); g.translate(-L * 0.05, 0);
+  const blade = g.createLinearGradient(0, -hb, 0, 0); blade.addColorStop(0, shadeHex(col, -0.25)); blade.addColorStop(0.4, shadeHex(col, 0.2)); blade.addColorStop(0.75, shadeHex(col, -0.08)); blade.addColorStop(1, shadeHex(col, 0.25));
+  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 14; g.shadowOffsetY = -8;
+  g.fillStyle = blade; bladePath(g, shape, L, hb, bend); g.fill();
   g.shadowColor = 'transparent';
-  g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 2; g.beginPath(); g.moveTo(-L * 0.4, hb * 0.47); g.quadraticCurveTo(L * 0.3, hb * 0.52, L * 0.51, hb * 0.08); g.stroke();
-  g.strokeStyle = 'rgba(60,70,80,.4)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-L * 0.42, -hb / 2); g.lineTo(L * 0.36, -hb * 0.28); g.stroke();
-  g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.moveTo(-L * 0.3, -hb * 0.2); g.lineTo(L * 0.2, -hb * 0.12); g.lineTo(L * 0.2, -hb * 0.02); g.lineTo(-L * 0.3, -hb * 0.05); g.fill();
+  g.save(); bladePath(g, shape, L, hb, bend); g.clip();
+  g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(-L * 0.4, -hb * 0.75, L * 0.6, hb * 0.18); // polish streak
+  if (shape === 'knife-santoku') for (let i = 0; i < 5; i++) { g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(-L * 0.25 + i * L * 0.1, -hb * 0.35, L * 0.02, hb * 0.12, 0, 0, 7); g.fill(); }
+  if (shape === 'knife-cleaver') { g.fillStyle = 'rgba(30,30,30,.9)'; g.beginPath(); g.arc(L * 0.32, -hb * 0.72, hb * 0.12, 0, 7); g.fill(); }
+  if (shape === 'knife-katana') { g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; g.beginPath(); for (let i = 0; i <= 20; i++) g.lineTo(-L * 0.42 + i * L * 0.045, -hb * (0.3 + 0.12 * Math.sin(i * 1.7))); g.stroke(); }
+  g.restore();
+  // the cutting edge: bright, and it glows while you swipe so you can see what cuts
+  g.strokeStyle = cutting ? 'rgba(200,240,255,1)' : 'rgba(255,255,255,.9)'; g.lineWidth = cutting ? 3 : 2;
+  if (cutting) { g.shadowColor = '#bfe6ff'; g.shadowBlur = 12; }
+  g.beginPath(); g.moveTo(-L * 0.4, 0); g.lineTo(L * 0.42, 0); g.stroke(); g.shadowColor = 'transparent';
+  g.fillStyle = cutting ? '#ffffff' : 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(0, 0, cutting ? 4 : 2.5, 0, 7); g.fill();
+  if (shape === 'knife-butter') { g.strokeStyle = 'rgba(0,0,0,.25)'; for (let i = 0; i < 14; i++) { g.beginPath(); g.moveTo(-L * 0.1 + i * L * 0.035, 0); g.lineTo(-L * 0.09 + i * L * 0.035, -hb * 0.15); g.stroke(); } }
   g.restore();
 }
-function knifeHandle(g, x, y, ang, L) {
-  g.save(); g.translate(x, y); g.rotate(ang); g.scale(1, -1); g.translate(-L * 0.12, -L * 0.12 * 0.35);
-  const hb = L * 0.12;
-  g.fillStyle = '#aeb6be'; rr(g, -L * 0.46, -hb * 0.55, L * 0.05, hb * 1.1, 4); g.fill();
-  const hd = g.createLinearGradient(0, -hb * 0.45, 0, hb * 0.45); hd.addColorStop(0, '#3a302a'); hd.addColorStop(0.5, '#1e1a18'); hd.addColorStop(1, '#0d0b0a');
+function knifeHandle(g, x, y, ang, L, shape = 'knife-classic') {
+  const sp = SHAPES[shape] ?? SHAPES['knife-classic'], hb = L * 0.12;
+  g.save(); g.translate(x, y); g.rotate(ang); g.scale(1, -1); g.translate(-L * 0.05, -L * sp.hb / 2);
+  if (sp.guard) { g.fillStyle = '#c9a227'; g.beginPath(); g.ellipse(-L * 0.44, 0, L * 0.02, hb * 0.9, 0, 0, 7); g.fill(); }
+  else { g.fillStyle = '#aeb6be'; rr(g, -L * 0.46, -hb * 0.55, L * 0.05, hb * 1.1, 4); g.fill(); }
+  const hd = g.createLinearGradient(0, -hb * 0.45, 0, hb * 0.45); sp.handle.forEach((c, i) => hd.addColorStop(i / 2, c));
   g.fillStyle = hd; rr(g, -L * 0.86, -hb * 0.42, L * 0.42, hb * 0.84, hb * 0.4); g.fill();
-  for (const t of [-0.78, -0.65, -0.52]) { g.fillStyle = '#d9dee3'; g.beginPath(); g.arc(t * L, 0, hb * 0.09, 0, 7); g.fill(); }
+  if (sp.guard) { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; for (let i = 0; i < 8; i++) { g.beginPath(); g.moveTo(-L * 0.84 + i * L * 0.05, -hb * 0.4); g.lineTo(-L * 0.81 + i * L * 0.05, hb * 0.4); g.stroke(); } }
+  if (sp.rivets) for (const t of [-0.78, -0.65, -0.52]) { g.fillStyle = '#d9dee3'; g.beginPath(); g.arc(t * L, 0, hb * 0.09, 0, 7); g.fill(); }
   g.restore();
+}
+// Lighten (+) or darken (-) any CSS color.
+function shadeHex(col, amt) { return `color-mix(in srgb, ${col}, ${amt > 0 ? 'white' : 'black'} ${Math.round(Math.abs(amt) * 100)}%)`; }
+
+// Cursor trails from the shop: fire, sparkles, bubbles, leaves, lightning, hearts.
+function drawTrail(g, st, dt) {
+  const p = st.pointer, src = st.knife ? { x: st.knife.cx, y: st.knife.cy } : p, fx = st.skin.trail, now = performance.now();
+  const last = st.trailLast ?? src; const moved = Math.hypot(src.x - last.x, src.y - last.y); st.trailLast = { x: src.x, y: src.y };
+  if (fx && fx !== 'lightning' && moved > 1.5) for (let i = 0; i < Math.min(6, moved / 6); i++) {
+    const u = Math.random(), x = lerp(last.x, src.x, u), y = lerp(last.y, src.y, u), R = Math.random;
+    const P = { fire: { vx: (R() - 0.5) * 40, vy: -80 - R() * 80, life: 0.45, size: 10 + R() * 8 }, sparkle: { vx: (R() - 0.5) * 60, vy: (R() - 0.5) * 60, life: 0.6, size: 4 + R() * 4 },
+      bubbles: { vx: (R() - 0.5) * 30, vy: -40 - R() * 40, life: 0.9, size: 4 + R() * 7 }, leaves: { vx: (R() - 0.5) * 60, vy: 30 + R() * 50, life: 1.1, size: 7 + R() * 4 }, hearts: { vx: (R() - 0.5) * 40, vy: -50 - R() * 30, life: 0.8, size: 6 + R() * 5 } }[fx];
+    if (P) st.trailParts.push({ x, y, ...P, max: P.life, rot: R() * 6, hue: R() });
+  }
+  if (fx === 'lightning' || (!fx && st.knife && p.down)) {
+    const tr = p.trail = p.trail.filter((q) => now - q.t < 160);
+    if (st.knife && p.down) tr.at(-1)?.t !== now && tr.push({ x: src.x, y: src.y, t: now });
+    else if (moved > 1.5) tr.push({ x: src.x, y: src.y, t: now });
+    if (tr.length > 1) {
+      g.save(); g.lineCap = 'round';
+      for (let i = 1; i < tr.length; i++) {
+        const a = 1 - (now - tr[i].t) / 160;
+        if (fx === 'lightning') { g.strokeStyle = `rgba(140,220,255,${a})`; g.shadowColor = '#7fdbff'; g.shadowBlur = 14; g.lineWidth = 2 + a * 2; g.beginPath(); g.moveTo(tr[i - 1].x, tr[i - 1].y); g.lineTo((tr[i - 1].x + tr[i].x) / 2 + (Math.random() - 0.5) * 18, (tr[i - 1].y + tr[i].y) / 2 + (Math.random() - 0.5) * 18); g.lineTo(tr[i].x, tr[i].y); g.stroke(); }
+        else { g.strokeStyle = `rgba(220,240,255,${a * 0.8})`; g.lineWidth = a * 12; g.beginPath(); g.moveTo(tr[i - 1].x, tr[i - 1].y); g.lineTo(tr[i].x, tr[i].y); g.stroke(); }
+      }
+      g.restore();
+    }
+  }
+  const ps = st.trailParts = st.trailParts.filter((q) => (q.life -= dt) > 0);
+  for (const q of ps) {
+    q.x += q.vx * dt; q.y += q.vy * dt; q.rot += dt * 3; const a = q.life / q.max;
+    g.save(); g.globalAlpha = a; g.translate(q.x, q.y);
+    if (fx === 'fire') { const r = q.size * (0.5 + a * 0.6), gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, 'rgba(255,250,200,1)'); gr.addColorStop(0.4, 'rgba(255,170,40,.9)'); gr.addColorStop(1, 'rgba(220,40,10,0)'); g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); }
+    else if (fx === 'sparkle') { g.rotate(q.rot); g.fillStyle = `hsl(${45 + q.hue * 40} 100% 80%)`; g.beginPath(); for (let k = 0; k < 8; k++) { const r = k % 2 ? q.size * 0.3 : q.size; g.lineTo(Math.cos((k * Math.PI) / 4) * r, Math.sin((k * Math.PI) / 4) * r); } g.fill(); }
+    else if (fx === 'bubbles') { g.strokeStyle = 'rgba(200,235,255,.9)'; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, q.size, 0, 7); g.stroke(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(-q.size * 0.35, -q.size * 0.35, q.size * 0.2, 0, 7); g.fill(); }
+    else if (fx === 'leaves') { g.rotate(q.rot); g.fillStyle = `hsl(${95 + q.hue * 40} 55% 42%)`; g.beginPath(); g.ellipse(0, 0, q.size, q.size * 0.45, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,40,0,.4)'; g.beginPath(); g.moveTo(-q.size, 0); g.lineTo(q.size, 0); g.stroke(); }
+    else if (fx === 'hearts') { const s = q.size / 10; g.scale(s, s); g.fillStyle = '#ff5c8a'; g.beginPath(); g.moveTo(0, 3); g.bezierCurveTo(-10, -4, -5, -11, 0, -5); g.bezierCurveTo(5, -11, 10, -4, 0, 3); g.fill(); }
+    g.restore();
+  }
 }
 function spatula(g, x, y, S) {
   g.save(); g.translate(x, y); g.rotate(Math.PI - 0.25);
