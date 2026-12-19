@@ -2,6 +2,7 @@ const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
 export const zoneAccuracy = (value, center, halfWidth) => clamp01(1 - Math.abs(value - center) / (2 * halfWidth));
 export const typeAccuracy = (correct, pressed) => (pressed ? clamp01(correct / pressed) : 0);
+export const numberPartial = (target, typed, wrongKeys) => clamp01((typed.length / target.length) * (1 - 0.2 * wrongKeys));
 export const numberAccuracy = (target, typed, wrongKeys) => (typed === target ? clamp01(1 - 0.2 * wrongKeys) : 0);
 
 export function judgeBeat(offsetMs, { perfect, good }) {

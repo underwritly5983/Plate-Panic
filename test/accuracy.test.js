@@ -32,3 +32,10 @@ test('swipeAccuracy: incomplete swipe is 0; averageCuts averages', () => {
   assert.equal(averageCuts([1, 0.5, 0]), 0.5);
   assert.equal(averageCuts([]), 0);
 });
+
+test('numberPartial: digits typed so far count on timeout', async () => {
+  const { numberPartial } = await import('../js/accuracy.js');
+  assert.equal(numberPartial('12', '1', 0), 0.5);
+  assert.equal(numberPartial('12', '1', 1), 0.4);
+  assert.equal(numberPartial('12', '', 0), 0);
+});

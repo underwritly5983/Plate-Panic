@@ -37,8 +37,9 @@ export async function initAudio() {
   } catch { ctx = null; return false; }
 }
 
-// Falls back to the page clock so beat games still work with no audio.
-export const audioNow = () => (ctx ? ctx.currentTime : performance.now() / 1000);
+// A suspended or interrupted context's clock is frozen: use the page clock then, so beat notes still move.
+export const clockFor = (c, page = () => performance.now() / 1000) => (c?.state === 'running' ? c.currentTime : page());
+export const audioNow = () => clockFor(ctx);
 const stepDur = () => 60 / bpm / 4;
 
 export function playSong(id, newBpm) {

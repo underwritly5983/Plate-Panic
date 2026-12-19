@@ -2,7 +2,7 @@
 import { DISHES } from './dishes.js';
 import { DIFFICULTIES } from './config.js';
 import { createRoundTimer } from './timer.js';
-import { zoneAccuracy, typeAccuracy, numberAccuracy, judgeBeat, beatAccuracy, swipeAccuracy, averageCuts } from './accuracy.js';
+import { zoneAccuracy, typeAccuracy, numberAccuracy, numberPartial, judgeBeat, beatAccuracy, swipeAccuracy, averageCuts } from './accuracy.js';
 import { nextBeatTimes, audioNow, setIntensity, sfx } from './audio.js';
 import { impact } from './fx.js';
 
@@ -29,7 +29,7 @@ export async function runCounter(canvas, dishId, mode, { flashing }) {
   const release = () => { if (--holds === 0) { round.resume(); stepT.resume(); } };
   let hiddenHeld = false; // only release a hold we took, even if events arrive unpaired
   const onVis = () => { if (document.hidden && !hiddenHeld) { hiddenHeld = true; hold(); } else if (!document.hidden && hiddenHeld) { hiddenHeld = false; release(); } };
-  document.addEventListener('visibilitychange', onVis);
+  document.addEventListener('visibilitychange', onVis); onVis();
 
   const state = { camX: STATION[dish.steps[0].station], done: new Set(), banner: null, runner: null, knobAngle: -135 };
   const hit = async (sound = 'hit') => {
@@ -179,7 +179,7 @@ const RUNNERS = {
 
   number(step, env) {
     const target = step.params.value; let typed = '', wrong = 0;
-    const { end, forceEnd } = once(env, () => 0);
+    const { end, forceEnd } = once(env, () => numberPartial(target, typed, wrong));
     return {
       forceEnd,
       key(e) {
@@ -206,6 +206,7 @@ const RUNNERS = {
 
   beat(step, env) {
     const times = nextBeatTimes(step.params.notes, 0.9), judged = times.map(() => null), w = env.diff.beatWindowMs;
+    const hardEnd = performance.now() + (times.at(-1) - audioNow() + 1.5) * 1000; // backstop if the audio clock stalls
     let flashJ = null;
     const result = () => beatAccuracy(judged.map((j) => j ?? 'miss'));
     const { end, forceEnd } = once(env, result);
@@ -227,6 +228,7 @@ const RUNNERS = {
       draw(g, now) {
         judged.forEach((j, i) => { if (j === null && (now - times[i]) * 1000 > w.good) { judged[i] = 'miss'; flashJ = { j: 'miss', t: performance.now() }; } });
         check();
+        if (performance.now() > hardEnd) end(result());
         dim(g, env);
         const W = env.W(), H = env.H(), y = H * 0.74, hitX = W * 0.28, speed = W * 0.32;
         g.fillStyle = '#00000088'; roundRect(g, W * 0.1, y - 46, W * 0.8, 92, 46); g.fill();

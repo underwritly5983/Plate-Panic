@@ -24,7 +24,7 @@ export function say(speaker, lines, barCls) {
       timer = setInterval(() => { shown++; text.textContent = full.slice(0, shown); if (shown >= full.length) { clearInterval(timer); box.classList.add('ready'); } }, 1000 / 35);
     };
     const advance = (e) => {
-      if (e.type === 'keydown' && e.code !== 'Space' && e.code !== 'Enter') return;
+      if (e.type === 'keydown' && (e.repeat || (e.code !== 'Space' && e.code !== 'Enter'))) return;
       e.preventDefault();
       if (shown < lines[i].length) { shown = lines[i].length; clearInterval(timer); text.textContent = lines[i]; box.classList.add('ready'); return; }
       if (++i < lines.length) return line();

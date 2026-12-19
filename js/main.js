@@ -50,11 +50,24 @@ $('settingsClose').onclick = () => { $('settings').hidden = true; $('menu').hidd
 let audioReady = false;
 addEventListener('pointerdown', async () => {
   if (audioReady) return; audioReady = true;
-  if (await initAudio()) { setVolume(store.volume); playSong(songFor(), 100); setIntensity('menu'); }
+  // A keyboard player may first click mid-round: start that round's tempo, not the menu's.
+  if (await initAudio()) { setVolume(store.volume); playSong(songFor(), busy ? DIFFICULTIES[mode].bpm : 100); if (!busy) setIntensity('menu'); }
 }, { capture: true });
 
-$('playBtn').onclick = () => { if (mode && !busy) playRound(); };
-$('againBtn').onclick = () => { $('results').hidden = true; playRound(); };
+$('playBtn').onclick = () => { if (mode && !busy) safeRound(); };
+$('againBtn').onclick = () => { if (busy) return; $('results').hidden = true; safeRound(); };
+
+// Any error mid-round goes back to the menu with a message instead of a blank screen.
+async function safeRound() {
+  try { await playRound(); }
+  catch (err) {
+    console.error(err); busy = false;
+    for (const id of ['dialogue', 'nameBox', 'prompt', 'dim', 'hud', 'c2d']) $(id).hidden = true;
+    $('fade').classList.remove('on');
+    $('loadErr').textContent = 'Something went wrong in that round (your browser may not support 3D). Back to the menu.'; $('loadErr').hidden = false;
+    toMenu();
+  }
+}
 $('menuBtn').onclick = () => { $('results').hidden = true; toMenu(); };
 
 function toMenu() {
