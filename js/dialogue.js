@@ -8,6 +8,10 @@ export const barClass = (style, scene) => 'bar-' + (style === 'scene' ? SCENE_BA
 export function askName() {
   const form = $('nameBox'), input = $('nameInput');
   form.hidden = false; input.value = ''; setTimeout(() => input.focus(), 30);
+  // each typed letter shows as a keycap under the field
+  const caps = $('nameCaps');
+  const showCaps = () => caps.replaceChildren(...[...input.value].map((ch) => Object.assign(document.createElement('span'), { textContent: ch === ' ' ? '\u00a0' : ch })));
+  input.oninput = showCaps; showCaps();
   return new Promise((resolve) => {
     form.onsubmit = (e) => { e.preventDefault(); form.hidden = true; form.onsubmit = null; resolve(sanitizeName(input.value)); };
   });

@@ -23,3 +23,8 @@ test('gradeFor: band edges', () => {
   assert.equal(gradeFor(699).letter, 'C'); assert.equal(gradeFor(500).letter, 'C');
   assert.equal(gradeFor(499).line, 'Bro...'); assert.equal(gradeFor(0).letter, 'D');
 });
+
+test('customer count per difficulty', async () => {
+  const { CUSTOMERS } = await import('../js/config.js');
+  assert.deepEqual(CUSTOMERS, { easy: 1, medium: 2, hard: 3, nightmare: 4, freestyle: 2 });
+});

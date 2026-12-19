@@ -6,25 +6,38 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: .6em 1.4em; font-weight: 700; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #ffb347; outline-offset: 2px; }
 
-/* ---------- Menu (light/dark applies here only) ---------- */
-#menu, #settings, #results { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 20; }
-.menu-dark #menu, .menu-dark #settings { background: radial-gradient(ellipse at top, #2b2238, #0f0c14 70%); color: #f4ece2; }
-.menu-light #menu, .menu-light #settings { background: radial-gradient(ellipse at top, #fff7ec, #f0dcc4 75%); color: #3a2618; }
-#menu h1 { font-size: clamp(42px, 8vw, 92px); margin: 0; letter-spacing: 2px; text-shadow: 0 4px 0 rgba(0,0,0,.25); }
-#menu h1 span { color: #ff7a59; font-style: italic; }
-.tag { margin: 0 0 12px; opacity: .75; }
-#difficulties { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-#difficulties button { background: rgba(127,127,127,.18); color: inherit; min-width: 120px; line-height: 1.2; border: 2px solid transparent; }
-#difficulties button small { display: block; font-weight: 400; opacity: .7; }
-#difficulties button[aria-checked="true"] { border-color: #ff7a59; background: rgba(255,122,89,.22); }
-#playBtn { background: #ff7a59; color: #fff; font-size: 26px; padding: .5em 2.6em; margin-top: 10px; box-shadow: 0 6px 0 #c4503a; }
-#playBtn:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
-#playHint { margin: 0; font-size: 14px; opacity: .7; min-height: 1em; }
-.ghost { background: transparent; color: inherit; border: 2px solid currentColor; opacity: .85; }
-#bestLine { font-size: 13px; opacity: .6; margin: 0; }
-#settings label { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: min(440px, 90vw); font-size: 17px; }
-#settings select { font: inherit; padding: 4px 8px; border-radius: 6px; }
-#settings input[type=checkbox] { width: 22px; height: 22px; }
+/* ---------- Menu: buttons hug the left, restaurant view behind ---------- */
+body { font-family: Nunito, "Trebuchet MS", system-ui, sans-serif; }
+#menu3d { z-index: 18; }
+body:not(.in-menu) #menu3d, body:not(.in-menu) #menuShade { display: none; }
+#menuShade { position: absolute; inset: 0; z-index: 19; pointer-events: none; background: linear-gradient(90deg, rgba(14,12,20,.88) 0%, rgba(14,12,20,.62) 32%, rgba(14,12,20,.08) 62%, rgba(14,12,20,0) 100%); backdrop-filter: saturate(.9); }
+#menu, #settings { position: absolute; top: 0; bottom: 0; left: 0; width: min(460px, 92vw); padding: 48px 0 40px 56px; display: flex; flex-direction: column; justify-content: center; gap: 12px; z-index: 20; color: #fff8ee; }
+#menu h1 { font-family: Fredoka, Nunito, sans-serif; font-size: clamp(44px, 6vw, 76px); line-height: 1; margin: 0 0 18px; font-weight: 700; text-shadow: 0 4px 18px rgba(0,0,0,.5); }
+#menu h1 span { color: #ffb86b; }
+.eyebrow { margin: 0; opacity: .85; font-size: 17px; }
+.eyebrow b { font-family: Georgia, serif; font-style: italic; color: #f4e3b5; }
+#difficulties { display: flex; flex-direction: column; gap: 10px; }
+#difficulties button, #playBtn, #settingsBtn, #settingsClose, #settings label {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 58px; padding: 0 22px; font-size: 21px; font-family: Fredoka, Nunito, sans-serif; font-weight: 600;
+  background: rgba(255,255,255,.1); color: #fff8ee; border: 2px solid rgba(255,255,255,.16); border-radius: 16px; backdrop-filter: blur(8px);
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), background .18s, border-color .18s; }
+#difficulties button small { font-family: Nunito, sans-serif; font-weight: 800; font-size: 15px; opacity: .75; }
+#difficulties button:hover, #settingsBtn:hover, #settingsClose:hover { transform: translateX(8px); background: rgba(255,255,255,.18); }
+#difficulties button[aria-checked="true"] { background: rgba(255,184,107,.28); border-color: #ffb86b; transform: translateX(12px); }
+#playBtn { justify-content: center; margin-top: 10px; min-height: 72px; font-size: 30px; background: linear-gradient(180deg, #ff8f5a, #f2643c); border-color: transparent; box-shadow: 0 8px 0 #b84528, 0 16px 30px rgba(0,0,0,.35); }
+#playBtn:not(:disabled):hover { transform: translateY(-2px); }
+#playBtn:not(:disabled):active { transform: translateY(5px); box-shadow: 0 3px 0 #b84528; }
+#playBtn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+#playHint { margin: 0; font-size: 15px; opacity: .75; min-height: 1em; }
+#settingsBtn { justify-content: center; background: transparent; }
+#bestLine { font-size: 14px; opacity: .7; margin: 0; }
+#settings { background: linear-gradient(90deg, rgba(14,12,20,.92), rgba(14,12,20,.75)); width: min(560px, 96vw); padding-right: 40px; }
+#settings h2 { font-family: Fredoka, sans-serif; font-size: 40px; margin: 0 0 8px; }
+#settings label { font-size: 18px; gap: 16px; cursor: default; }
+#settings select { font: inherit; font-size: 16px; padding: 6px 10px; border-radius: 10px; border: 0; }
+#settings input[type=checkbox] { width: 24px; height: 24px; }
+#settingsClose { justify-content: center; background: linear-gradient(180deg, #ff8f5a, #f2643c); border-color: transparent; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* ---------- HUD ---------- */
 #hud { position: absolute; top: 14px; left: 0; right: 0; display: flex; justify-content: center; gap: 16px; z-index: 10; pointer-events: none; color: #fff; text-shadow: 0 2px 4px #000a; }
@@ -36,6 +49,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px s
 #stepBar { position: absolute; top: 76px; width: 260px; height: 8px; background: #0007; border-radius: 4px; overflow: hidden; }
 #stepFill { height: 100%; width: 100%; background: #ffd166; transition: width .1s linear; }
 
+#hud { font-family: Fredoka, Nunito, sans-serif; }
 #prompt { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 12; color: #fff; font-size: 24px; font-weight: 800; background: #000a; padding: 10px 24px; border-radius: 30px; animation: pulse 1.2s infinite; cursor: pointer; }
 @keyframes pulse { 50% { transform: translateX(-50%) scale(1.06); } }
 #dim { position: absolute; inset: 0; background: #000a; z-index: 11; }
@@ -45,7 +59,13 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px s
 /* ---------- Name box ---------- */
 #nameBox { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 14; display: flex; flex-direction: column; gap: 12px; align-items: center; color: #fff; }
 #nameBox label { font-size: 26px; font-weight: 700; text-shadow: 0 2px 6px #000; }
-#nameBox input { font: inherit; font-size: 28px; text-align: center; padding: 10px 16px; width: 360px; border-radius: 12px; border: 3px solid #ffb6c8; outline: none; }
+#nameBox input { font: 700 28px Fredoka, Nunito, sans-serif; color: #111; background: #fffdf6; text-align: center; padding: 10px 16px; width: 380px; border-radius: 14px; border: 3px solid #ffcf4a; outline: none; }
+#nameBox input::placeholder { color: #8a8a8a; }
+#nameCaps { display: flex; gap: 8px; min-height: 54px; flex-wrap: wrap; justify-content: center; max-width: 92vw; }
+#nameCaps span { display: grid; place-items: center; min-width: 44px; height: 48px; padding: 0 8px; font: 700 24px Fredoka, Nunito, sans-serif; color: #111;
+  background: linear-gradient(#ffffff, #dfe2e8); border-radius: 9px; box-shadow: 0 6px 0 #a9aeb7, 0 8px 14px rgba(0,0,0,.35); animation: keydown .16s ease-out; }
+@keyframes keydown { from { transform: translateY(5px); box-shadow: 0 1px 0 #a9aeb7; } }
+#nameBox label { font-family: Fredoka, Nunito, sans-serif; }
 #nameBox button { background: #ff7a59; color: #fff; }
 
 /* ---------- Dialogue bar (styles from settings) ---------- */
@@ -65,14 +85,18 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px s
 .bar-midnight #dlgBox { background: rgba(8,12,34,.86); color: #e7ecff; border: 2px solid #6ef3ff; box-shadow: 0 0 18px #6ef3ff66; }
 
 /* ---------- Results ---------- */
-#results { background: rgba(10,8,14,.88); color: #fff; z-index: 25; }
-#resGrade { font-size: 140px; font-weight: 900; line-height: 1; color: #ffd166; text-shadow: 0 8px 0 #0006; }
+#results { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; z-index: 25; color: #fff8ee;
+  background: radial-gradient(ellipse at center, rgba(14,12,20,.62), rgba(14,12,20,.92)); backdrop-filter: blur(6px); font-family: Fredoka, Nunito, sans-serif; animation: rise .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+#results button { min-height: 56px; padding: 0 28px; font-size: 20px; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; border-radius: 14px; background: rgba(255,255,255,.12); color: #fff8ee; border: 2px solid rgba(255,255,255,.2); }
+#resGrade { font-size: 140px; font-weight: 700; line-height: 1; color: #ffd166; text-shadow: 0 8px 0 #0006; }
 #resLine { font-size: 30px; font-weight: 700; }
 #resScore { font-size: 48px; font-weight: 800; font-variant-numeric: tabular-nums; }
 #resBreakdown { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 30px; font-size: 16px; opacity: .9; }
 #resMeta { opacity: .7; }
 .row { display: flex; gap: 12px; }
-#againBtn { background: #ff7a59; color: #fff; }
+#results #againBtn { background: linear-gradient(180deg, #ff8f5a, #f2643c); border-color: transparent; box-shadow: 0 6px 0 #b84528; }
+#resBreakdown { font-family: Nunito, sans-serif; }
 
 /* ---------- Impact frames ---------- */
 #flash { position: absolute; inset: 0; z-index: 40; pointer-events: none; background: #fff; mix-blend-mode: difference; opacity: 0; }

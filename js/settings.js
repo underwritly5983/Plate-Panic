@@ -1,7 +1,7 @@
 import { SCENES, BAR_STYLES, DIFFICULTIES } from './config.js';
 
 const KEY = 'chefcritic.v1';
-export const DEFAULTS = { theme: 'dark', flashing: true, scene: 'blossom', song: 'scene', barStyle: 'scene', volume: 0.7, best: {} };
+export const DEFAULTS = { theme: 'light', flashing: true, scene: 'blossom', song: 'scene', barStyle: 'scene', volume: 0.7, best: {} };
 
 const VALID = {
   theme: (v) => v === 'light' || v === 'dark',

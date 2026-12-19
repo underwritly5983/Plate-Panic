@@ -6,7 +6,7 @@ export const DISHES = {
     s('stove', 'knob', 'stove', 'Fire up the stove', 'Drag the knob to HIGH'),
     s('butter', 'swipe', 'board', 'Slice the butter', 'Swipe along the line', { cuts: 1, item: 'butter' }),
     s('sear', 'beat', 'stove', 'Lay the steak in', 'Hit SPACE on the beat', { notes: 8 }),
-    s('salt', 'number', 'prep', 'Salt it', 'Type the grams', { value: '12', unit: 'g salt' }),
+    s('salt', 'number', 'stove', 'Salt it', 'Type the grams', { value: '12', unit: 'g salt' }),
     s('flip', 'flip', 'stove', 'Flip the steak', 'Click in the green'),
     s('plate', 'type', 'prep', 'Plate it', 'Type the word', { word: 'PLATE' }),
   ] },
