@@ -18,5 +18,5 @@ export const SCENES = ['blossom', 'autumn', 'japanese', 'urban', 'rural'];
 export const SCENE_LABELS = { blossom: 'Cherry Blossom', autumn: 'Autumn', japanese: 'Japanese', urban: 'Urban', rural: 'Rural' };
 export const SONGS = SCENES;
 export const BAR_STYLES = ['scene', 'pink', 'wood', 'paper', 'midnight'];
-export const CUSTOMERS = { easy: 1, medium: 2, hard: 3, nightmare: 4, freestyle: 2 };
+export const CUSTOMERS = { easy: 8, medium: 10, hard: 14, nightmare: 18, freestyle: 12 };
 export const RESTAURANT = 'Chez Fourchette';

@@ -7,6 +7,7 @@ import { initAudio, playSong, setIntensity, setVolume, startAmbience, stopAmbien
 import { say, barClass, criticLines, chefReply, verdictLines } from './dialogue.js';
 import { runCounter } from './counter.js';
 import { RESTAURANTS, DIFF_RESTAURANT, restaurantFor } from './restaurants.js';
+import { flagEl } from './flags.js';
 import { TYPES, itemById, coinsFor, dailyOffers, today, buy, equip } from './shop.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,6 +17,10 @@ let mode = null, busy = false, menuWorld = null, lastWorld = null, worldMod = nu
 const fade = (on) => new Promise((r) => { $('fade').classList.toggle('on', on); setTimeout(r, 480); });
 const loadWorld = async () => (worldMod ??= await import('./world3d.js'));
 
+// Each weekday has a special: the critic is likelier to order it, and cooking it pays 25% more coins.
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], DISH_ICON = { steak: '🥩', ramen: '🍜', pancakes: '🥞' };
+const SPECIAL = ['pancakes', 'steak', 'ramen', 'pancakes', 'steak', 'ramen', 'steak'][new Date().getDay()];
+$('special').textContent = `📅 ${DAYS[new Date().getDay()]} special: ${DISH_ICON[SPECIAL]} ${DISHES[SPECIAL].name} · +25% coins`;
 const restId = () => (mode === 'freestyle' ? store.freeRestaurant : DIFF_RESTAURANT[mode] ?? 'bistro');
 const songFor = (where) => (store.song !== 'auto' ? store.song : where === 'menu' ? 'menu' : restId());
 const hexNum = (css) => parseInt(css.slice(1), 16);
@@ -29,7 +34,7 @@ function chefFor(rest) {
 // ---------- menu backdrop: the selected restaurant from outside, turning slightly toward the cursor
 async function showMenuWorld() {
   const id = restId();
-  $('menuRest').textContent = restaurantFor(id).name;
+  const mr = restaurantFor(id); $('menuRest').replaceChildren(flagEl(mr.flag, mr.country), ` ${mr.name}`);
   if (menuWorld && menuRest === id) return;
   menuWorld?.dispose(); menuWorld = null; menuRest = id;
   try {
@@ -46,7 +51,8 @@ const DIFF_ICON = { easy: '🍔', medium: '🌮', hard: '🍣', nightmare: '⭐'
 for (const [id, d] of Object.entries(DIFFICULTIES)) {
   const b = el('button'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false'); b.dataset.mode = id;
   const r = DIFF_RESTAURANT[id] ? restaurantFor(DIFF_RESTAURANT[id]) : null;
-  b.append(el('span', 'ico', DIFF_ICON[id]), el('span', 'lbl', d.label), el('small', null, `${r ? r.flag + ' ' : ''}${d.seconds ? (d.seconds === 60 ? '1:00' : `0:${d.seconds}`) : 'no limit'}`));
+  const meta = el('small'); if (r) meta.append(flagEl(r.flag, r.country), ` ${r.name} · `); meta.append(d.seconds ? (d.seconds === 60 ? '1:00' : `0:${d.seconds}`) : 'no limit');
+  b.append(el('span', 'ico', DIFF_ICON[id]), el('span', 'lbl', d.label), meta);
   b.onclick = () => {
     mode = id;
     for (const o of $('difficulties').children) o.setAttribute('aria-checked', String(o === b));
@@ -103,14 +109,15 @@ function showPreview(id) {
     if (previewId === id) return;
     const r = restaurantFor(id), { createWorld } = await loadWorld();
     preview?.dispose(); previewId = id;
-    $('previewName').textContent = `${r.flag} ${r.name}`; $('previewCritic').textContent = `Critic: ${r.critic.name} · “${r.critic.expects}”`;
+    $('previewName').replaceChildren(flagEl(r.flag, r.country), ` ${r.name}`); $('previewCritic').textContent = `Critic: ${r.critic.name} · “${r.critic.expects}”`;
     $('previewBox').classList.add('on');
     preview = createWorld($('previewCanvas'), { scene: store.scene, shade: store.theme, customers: 2, showcase: true, restaurant: id });
   }, 120);
 }
 for (const r of RESTAURANTS) {
   const b = el('button', 'rest'); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(store.freeRestaurant === r.id));
-  b.append(el('span', 'ico', r.icon), el('span', 'lbl', r.name), el('small', null, `${r.flag} ${r.country}`));
+  const where = el('small'); where.append(flagEl(r.flag, r.country), ` ${r.country}`);
+  b.append(el('span', 'ico', r.icon), el('span', 'lbl', r.name), where);
   b.onpointerenter = b.onfocus = () => showPreview(r.id);
   b.onclick = () => { store.freeRestaurant = r.id; saveStore(store); for (const o of $('restList').children) o.setAttribute('aria-checked', String(o === b)); showMenuWorld(); };
   $('restList').append(b);
@@ -210,7 +217,7 @@ async function playRound() {
   await world.walkIn();
   await world.handshake();
   $('dim').hidden = false;
-  const dishId = Object.keys(DISHES)[Math.floor(Math.random() * 3)];
+  const dishId = Math.random() < 0.5 ? SPECIAL : Object.keys(DISHES)[Math.floor(Math.random() * 3)];
   await say(critic.name, criticLines(critic, rest.name, dishId), bar, critic.voice);
   await say(chef.name, [chefReply()], bar, chef.voice);
   $('dim').hidden = true; await world.releaseHand();
@@ -231,7 +238,7 @@ async function playRound() {
 
   const isBest = store.best[mode] == null || score > store.best[mode];
   if (isBest) store.best[mode] = score;
-  const earned = coinsFor(grade.letter); store.coins += earned;
+  const earned = Math.round(coinsFor(grade.letter) * (dishId === SPECIAL ? 1.25 : 1)); store.coins += earned;
   saveStore(store);
   showResults({ score, grade, speed, res, dishId, isBest, earned, rest });
   lastWorld = world; // stays behind the results card until you leave it
@@ -240,7 +247,7 @@ async function playRound() {
 
 function showResults({ score, grade, speed, res, dishId, isBest, earned, rest }) {
   $('resGrade').textContent = grade.letter; $('resLine').textContent = grade.line; $('resScore').textContent = `${score} / 1000`;
-  $('resCoins').textContent = `+${earned} 🪙  (you have ${store.coins})`;
+  $('resCoins').textContent = `+${earned} 🪙${dishId === SPECIAL ? ' (daily special bonus!)' : ''}  · you have ${store.coins}`;
   const list = $('resBreakdown'); list.replaceChildren();
   DISHES[dishId].steps.forEach((s, i) => list.append(el('li', null, `${s.label}: ${res.accuracies[i] == null ? 'skipped' : Math.round(res.accuracies[i] * 100) + '%'}`)));
   list.append(el('li', null, `Speed: ${speed} / 300`));

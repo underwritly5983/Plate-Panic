@@ -26,5 +26,5 @@ test('gradeFor: band edges', () => {
 
 test('customer count per difficulty', async () => {
   const { CUSTOMERS } = await import('../js/config.js');
-  assert.deepEqual(CUSTOMERS, { easy: 1, medium: 2, hard: 3, nightmare: 4, freestyle: 2 });
+  assert.deepEqual(CUSTOMERS, { easy: 8, medium: 10, hard: 14, nightmare: 18, freestyle: 12 });
 });

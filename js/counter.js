@@ -40,10 +40,12 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
     pointer: { x: innerWidth * 0.6, y: innerHeight * 0.5, down: false, trail: [], tilt: 0 },
     hands: { L: { x: 0, y: 0, a: 0 }, R: { x: 0, y: 0, a: 0 } }, handsDown: 1, tilt: 0, zoom: 1, blur: 0, fade: 0,
     skin: { phys: { lag: 0, wobble: 0, len: 1 }, shape: 'knife-classic', color: '#d9dee4', trail: null, coat: '#ffffff', ...skin },
-    knife: null, trailParts: [],
+    knife: null, trailParts: [], marks: [], slam: null, chopLabel: null,
   };
-  const hit = async (sound = 'hit') => {
+  // small hits are just a sound; impact frames are saved for the big moments (knife slam, flip, finished word)
+  const hit = async (sound = 'hit', big = false) => {
     sfx(sound);
+    if (!big) return;
     if (!flashing) return impact(false, $('stepBox'));
     hold(); await impact(true); release();
   };
@@ -100,19 +102,19 @@ export async function runCounter(canvas, dishId, mode, { flashing, scene = 'blos
   const whipPan = async (to) => {
     const from = state.camX, dir = Math.sign(to - from);
     hold(); sfx('whoosh');
-    await animate(640, (u) => {
+    await animate(460, (u) => {
       const k = Math.sin(Math.PI * u);
       state.camX = lerp(from, to, u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
-      state.blur = k * 14; state.tilt = -dir * k * 0.045; state.zoom = 1 - k * 0.07; state.handsDown = Math.max(state.handsDown, k);
+      state.tilt = -dir * k * 0.025; state.zoom = 1 - k * 0.04; state.handsDown = Math.max(state.handsDown, k);
     });
-    state.blur = 0; state.tilt = 0; state.zoom = 1;
-    await animate(260, (u) => { state.handsDown = 1 - ease(u); });
+    state.tilt = 0; state.zoom = 1;
+    await animate(220, (u) => { state.handsDown = 1 - ease(u); });
     release();
   };
   // Same station, new task: a quick dip to dark while the hands reset.
   const fadeDip = async () => {
     hold(); sfx('whoosh');
-    await animate(420, (u) => { const k = Math.sin(Math.PI * u); state.fade = k * 0.85; state.zoom = 1 + k * 0.035; state.handsDown = k; });
+    await animate(300, (u) => { const k = Math.sin(Math.PI * u); state.fade = k * 0.75; state.handsDown = k; });
     state.fade = 0; state.zoom = 1; state.handsDown = 0;
     release();
   };
@@ -200,19 +202,28 @@ const RUNNERS = {
   },
 
   type(step, env) {
-    const word = step.params.word; let idx = 0, pressed = 0, correct = 0, wobble = 0;
-    const pressT = [];
-    const { end, forceEnd } = once(env, () => typeAccuracy(correct, pressed) * (idx / word.length));
+    // five words that go with the dish: the step's own word plus four at random from its pool
+    const pool = [...(step.params.pool ?? [])].sort(() => Math.random() - 0.5), words = [step.params.word, ...pool.slice(0, 4)].sort(() => Math.random() - 0.5);
+    const total = words.reduce((a, w) => a + w.length, 0);
+    let wi = 0, word = words[0], idx = 0, pressed = 0, correct = 0, wobble = 0, done = 0, pressT = [];
+    const { end, forceEnd } = once(env, () => typeAccuracy(correct, pressed) * ((done + idx) / total));
     return {
       forceEnd,
       key(e) {
         if (!/^[a-z]$/i.test(e.key)) return;
         pressed++;
-        if (e.key.toUpperCase() === word[idx]) { pressT[idx] = performance.now(); correct++; idx++; env.progress(idx / word.length); env.hit('chop'); if (idx === word.length) end(typeAccuracy(correct, pressed)); }
+        if (e.key.toUpperCase() === word[idx]) {
+          pressT[idx] = performance.now(); correct++; idx++; env.progress((done + idx) / total); env.hit('click');
+          if (idx === word.length) {
+            env.hit('chop', true); done += word.length;
+            if (++wi === words.length) return end(typeAccuracy(correct, pressed));
+            word = words[wi]; idx = 0; pressT = [];
+          }
+        }
         else { sfx('miss'); wobble = performance.now(); }
       },
       pose: () => ({ down: 1 }),
-      draw(g) { keycaps(g, env, [...word], idx, pressT, wobble, null); hint(g, env, 'Type the word on the keys'); },
+      draw(g) { keycaps(g, env, [...word], idx, pressT, wobble, `Word ${wi + 1} of ${words.length}`); hint(g, env, 'Type each word on the keys'); },
     };
   },
 
@@ -225,7 +236,7 @@ const RUNNERS = {
       key(e) {
         if (!/^[0-9]$/.test(e.key)) return;
         if (e.key === target[typed.length]) {
-          pressT[typed.length] = performance.now(); typed += e.key; env.progress(typed.length / target.length); env.hit('click');
+          pressT[typed.length] = performance.now(); typed += e.key; env.progress(typed.length / target.length); env.hit('click', typed === target);
           const p = panPos(env); for (let i = 0; i < 26; i++) spawn(env.state, 1, (Math.random() - 0.5) * env.S() * 0.14, p.y - CY(env.H()) - env.S() * 0.2 + Math.random() * 20, { vy: 120 + Math.random() * 120, vx: (Math.random() - 0.5) * 40, life: 0.5, size: 2.2, color: '#ffffff', kind: 'salt' });
           if (typed === target) end(numberAccuracy(target, typed, wrong));
         } else { wrong++; sfx('miss'); wobble = performance.now(); }
@@ -253,7 +264,7 @@ const RUNNERS = {
       if (best < 0 || bestD * 1000 > w.good * 1.8) return; // too far from any note: ignored
       const j = judgeBeat((now - times[best]) * 1000, w);
       judged[best] = j; flashJ = { j, t: performance.now() }; advance();
-      if (j === 'miss') sfx('miss'); else { env.hit(j === 'perfect' ? 'hit' : 'click'); env.state.whisk += 1.4; beatFood(env); }
+      if (j === 'miss') sfx('miss'); else { env.hit(j === 'perfect' ? 'hit' : 'click', false); env.state.whisk += 1.4; beatFood(env); }
       check();
     };
     const check = () => { if (judged.every((j) => j !== null)) end(result()); };
@@ -296,31 +307,40 @@ const RUNNERS = {
     };
   },
 
+  // Press anywhere, drag: a green dotted line follows the cursor. Let go and the knife slams down along it.
   swipe(step, env) {
-    const n = step.params.cuts, tol = 18 * env.diff.zoneScale, accs = [];
-    let stroke = null;
+    const n = step.params.cuts, tol = 18 * env.diff.zoneScale, accs = [], st = env.state;
+    let start = null, busy = false;
     const line = (k) => {
       const W = env.W(), H = env.H(), L = env.S() * 0.26, cx = W / 2 + (k - (n - 1) / 2) * L * 0.55, cy = CY(H), tilt = 0.25 * (k % 2 ? -1 : 1);
       return { ax: cx - Math.sin(tilt) * L / 2, ay: cy - Math.cos(tilt) * L / 2, bx: cx + Math.sin(tilt) * L / 2, by: cy + Math.cos(tilt) * L / 2 };
     };
     const { end, forceEnd } = once(env, () => accs.reduce((a, b) => a + b, 0) / n);
+    const item = { butter: 'butter', onion: 'green onions', egg: 'the egg' }[step.params.item] ?? 'it';
     return {
       forceEnd,
-      down() { stroke = []; },
-      tick() { const kn = env.state.knife; if (stroke && kn) stroke.push([kn.cx, kn.cy]); },
-      up() {
-        if (!stroke || stroke.length < 3) { stroke = null; return; }
-        const k = accs.length, { ax, ay, bx, by } = line(k);
-        const { coverage, avgDev } = strokeFit(stroke, { ax, ay, bx, by }); stroke = null;
-        if (coverage < 0.3) return; // a tap or tiny scratch isn't a cut
-        accs.push(swipeAccuracy(avgDev, coverage >= 0.75, tol));
-        env.state.cutT[`${step.id}${k}`] = performance.now();
-        env.state.fx.push({ kind: 'slash', ax, ay, bx, by, t0: performance.now() });
-        const col = { butter: '#ffe58a', onion: '#6cc24a', egg: '#fff6e8' }[step.params.item] ?? '#fff';
-        for (let i = 0; i < 18; i++) spawn(env.state, 0, (ax + bx) / 2 - env.W() / 2 + (Math.random() - 0.5) * 30, (ay + by) / 2 - CY(env.H()) + (Math.random() - 0.5) * 60, { vx: (Math.random() - 0.5) * 260, vy: -80 - Math.random() * 160, g: 600, life: 0.6, size: 3 + Math.random() * 3, color: col, kind: 'bit' });
-        env.progress(accs.length / n);
-        env.hit('chop');
-        if (accs.length === n) end(averageCuts(accs));
+      down(x, y) { if (!busy) start = [x, y]; },
+      up(x, y) {
+        if (!start) return;
+        const [ax, ay] = start; start = null;
+        if (Math.hypot(x - ax, y - ay) < 12) return; // a click isn't a cut
+        const k = accs.length, guide = line(k), pts = Array.from({ length: 24 }, (_, i) => [lerp(ax, x, i / 23), lerp(ay, y, i / 23)]);
+        const { coverage, avgDev } = strokeFit(pts, guide);
+        busy = true; st.slam = { ax, ay, bx: x, by: y, t0: performance.now() };
+        // the blade hits the board 150 ms later: that's the impact frame, the mark and the cut
+        setTimeout(() => {
+          busy = false;
+          st.marks.push({ ax: ax - env.W() / 2, ay: ay - CY(env.H()), bx: x - env.W() / 2, by: y - CY(env.H()) });
+          st.fx.push({ kind: 'slash', ax, ay, bx: x, by: y, t0: performance.now() });
+          const col = { butter: '#ffe58a', onion: '#6cc24a', egg: '#fff6e8' }[step.params.item] ?? '#fff';
+          for (let i = 0; i < 18; i++) spawn(st, 0, (ax + x) / 2 - env.W() / 2 + (Math.random() - 0.5) * 30, (ay + y) / 2 - CY(env.H()) + (Math.random() - 0.5) * 60, { vx: (Math.random() - 0.5) * 260, vy: -80 - Math.random() * 160, g: 600, life: 0.6, size: 3 + Math.random() * 3, color: col, kind: 'bit' });
+          env.hit('chop', true);
+          if (coverage < 0.3) { sfx('miss'); return; } // missed the food entirely: try again
+          accs.push(swipeAccuracy(avgDev, coverage >= 0.75, tol));
+          st.cutT[`${step.id}${k}`] = performance.now(); st.chopLabel = { text: `Chopped ${item}!`, t0: performance.now() };
+          env.progress(accs.length / n);
+          if (accs.length === n) end(averageCuts(accs));
+        }, 150);
       },
       pose() { return { knife: true }; },
       under(g) {
@@ -334,7 +354,20 @@ const RUNNERS = {
           g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.restore();
         }
       },
-      draw(g) { hint(g, env, n > 1 ? `Swipe the knife along each line (${accs.length}/${n})` : 'Swipe the knife along the line'); },
+      draw(g) {
+        const p = st.pointer;
+        if (start) { // your cut, live: green dotted line from where you pressed to the cursor
+          g.save(); g.lineCap = 'round'; g.setLineDash([10, 8]); g.lineDashOffset = -performance.now() / 25;
+          g.strokeStyle = '#0b3d1a'; g.lineWidth = 7; g.beginPath(); g.moveTo(...start); g.lineTo(p.x, p.y); g.stroke();
+          g.strokeStyle = '#4ef08a'; g.lineWidth = 4; g.stroke(); g.setLineDash([]);
+          for (const [x, y] of [start, [p.x, p.y]]) { g.fillStyle = '#4ef08a'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.strokeStyle = '#0b3d1a'; g.lineWidth = 2; g.stroke(); }
+          g.restore();
+        } else { // crosshair: exactly where a cut would start
+          g.save(); g.strokeStyle = 'rgba(78,240,138,.95)'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, 9, 0, 7); g.moveTo(p.x - 15, p.y); g.lineTo(p.x - 5, p.y); g.moveTo(p.x + 5, p.y); g.lineTo(p.x + 15, p.y); g.moveTo(p.x, p.y - 15); g.lineTo(p.x, p.y - 5); g.moveTo(p.x, p.y + 5); g.lineTo(p.x, p.y + 15); g.stroke(); g.restore();
+        }
+        const cl = st.chopLabel; if (cl && performance.now() - cl.t0 < 800) { const u = (performance.now() - cl.t0) / 800; g.globalAlpha = 1 - u; pill(g, env.W() / 2, CY(env.H()) - env.S() * 0.22 - u * 30, cl.text, '#111', '#4ef08a', 22); g.globalAlpha = 1; }
+        hint(g, env, n > 1 ? `Press, drag across each line, let go to chop (${accs.length}/${n})` : 'Press, drag across the line, let go to chop');
+      },
     };
   },
 
@@ -388,7 +421,7 @@ const RUNNERS = {
     const center = (Math.random() - 0.5) * 70, hw = 9 * env.diff.zoneScale, speed = (Math.PI * env.diff.bpm) / 60;
     const t0 = performance.now(); let angle = 0;
     const { end, forceEnd } = once(env, () => 0);
-    const go = () => { env.state.flipT = performance.now(); env.hit('sizzle'); end(zoneAccuracy(angle, center, hw)); };
+    const go = () => { env.state.flipT = performance.now(); env.hit('sizzle', true); end(zoneAccuracy(angle, center, hw)); };
     return {
       forceEnd,
       down: go,
@@ -547,7 +580,7 @@ function drawKitchen(g, W, H, S, st, dt) {
     const cx = (i - st.camX) * W + W / 2, cy = CY(H);
     if (cx < -W * 0.8 || cx > W * 1.8) continue;
     g.save(); g.translate(cx, cy);
-    if (i === 0) drawBoard(g, S, st);
+    if (i === 0) { drawBoard(g, S, st); drawMarks(g, st); }
     if (i === 1) drawStove(g, S, st, dt);
     if (i === 2) drawPrep(g, S, st);
     drawParts(g, st, i);
@@ -955,14 +988,20 @@ function drawHands(g, W, H, S, st, dt) {
   let R = pose.R ?? { x: W * 0.84, y: H * 1.12, a: -2.2, grip: 0.3 }, L = pose.L ?? { x: W * 0.16, y: H * 1.12, a: -0.9, grip: 0.3 };
   let knife = null;
   if (pose.knife) {
-    const p = st.pointer, ph = st.skin.phys, Lk = S * 0.5 * ph.len;
+    const p = st.pointer, ph = st.skin.phys, Lk = S * 0.32 * ph.len;
     // heavy blades trail the cursor, floppy ones overshoot and wobble
     const kn = st.knife ??= { x: p.x, y: p.y, ang: KNIFE_BASE, av: 0 };
     const follow = ph.lag ? 1 - Math.pow(ph.lag * 0.9, dt * 20) : 1, px = kn.x;
     kn.x = lerp(kn.x, p.x, follow); kn.y = lerp(kn.y, p.y, follow);
     const target = KNIFE_BASE + p.tilt * 0.6 + clamp((kn.x - px) * 0.004 * (ph.lag * 3 + ph.wobble * 4), -0.6, 0.6);
     kn.av += ((target - kn.ang) * 260 - kn.av * (34 * (1 - ph.wobble) + 5)) * dt; kn.ang += kn.av * dt;
-    const ang = kn.ang;
+    let ang = kn.ang;
+    const sl = st.slam, su = sl ? (performance.now() - sl.t0) / 260 : 2;
+    if (su <= 1) { // lift, then slam down onto the line with the blade along it
+      const la = Math.atan2(sl.by - sl.ay, sl.bx - sl.ax), A = [la, la + Math.PI].sort((a, b) => Math.cos(a - KNIFE_BASE) - Math.cos(b - KNIFE_BASE))[1];
+      const drop = su < 0.58 ? 1 - Math.pow(su / 0.58, 3) : 0;
+      kn.x = (sl.ax + sl.bx) / 2; kn.y = (sl.ay + sl.by) / 2 - drop * S * 0.12; kn.ang = ang = A; kn.av = 0;
+    } else if (sl) st.slam = null;
     const off2 = Lk * (SHAPES[st.skin.shape] ?? SHAPES['knife-classic']).hb / 2; // the handle sits on the blade's centerline
     const hx = kn.x + Math.cos(ang) * -Lk * 0.71 - Math.sin(ang) * off2, hy = kn.y + Math.sin(ang) * -Lk * 0.71 + Math.cos(ang) * off2;
     kn.cx = kn.x; kn.cy = kn.y + down * H * 0.55; // the middle of the cutting edge sits on the cursor
@@ -983,18 +1022,26 @@ function drawHands(g, W, H, S, st, dt) {
 }
 
 function arm(g, hx, hy, a, sx, sy, S, grip, right, coat = '#ffffff') {
-  const s = S * 0.15; // hand size
-  const wx = hx - Math.cos(a) * s * 0.35, wy = hy - Math.sin(a) * s * 0.35;
+  const s = S * 0.19; // hand size
+  const wx = hx - Math.cos(a) * s * 0.42, wy = hy - Math.sin(a) * s * 0.42;
   // sleeve: a tapered white tube from off-screen shoulder to the wrist
   const dx = wx - sx, dy = wy - sy, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
-  const w0 = S * 0.09, w1 = S * 0.05;
+  const w0 = S * 0.11, w1 = S * 0.062;
   const sl = g.createLinearGradient(sx + nx * w0, sy + ny * w0, sx - nx * w0, sy - ny * w0); sl.addColorStop(0, shadeHex(coat, 0.08)); sl.addColorStop(0.6, shadeHex(coat, -0.06)); sl.addColorStop(1, shadeHex(coat, -0.2));
   g.fillStyle = sl; g.beginPath(); g.moveTo(sx + nx * w0, sy + ny * w0); g.quadraticCurveTo((sx + wx) / 2 + nx * w0 * 0.9, (sy + wy) / 2 + ny * w0 * 0.9, wx + nx * w1, wy + ny * w1); g.lineTo(wx - nx * w1, wy - ny * w1); g.quadraticCurveTo((sx + wx) / 2 - nx * w0 * 0.9, (sy + wy) / 2 - ny * w0 * 0.9, sx - nx * w0, sy - ny * w0); g.closePath(); g.fill();
   g.strokeStyle = 'rgba(150,160,170,.45)'; g.lineWidth = 2;
   for (let k = 1; k < 4; k++) { const t = 0.25 + k * 0.15, px = lerp(sx, wx, t), py = lerp(sy, wy, t), ww = lerp(w0, w1, t) * 0.7; g.beginPath(); g.moveTo(px + nx * ww, py + ny * ww); g.quadraticCurveTo(px + dx / len * 10, py + dy / len * 10, px - nx * ww * 0.4, py - ny * ww * 0.4); g.stroke(); }
   // cuff
   g.fillStyle = shadeHex(coat, 0.04); g.save(); g.translate(wx, wy); g.rotate(Math.atan2(dy, dx)); rr(g, -S * 0.03, -w1 * 1.08, S * 0.035, w1 * 2.16, 6); g.fill(); g.strokeStyle = 'rgba(0,0,0,.1)'; g.stroke(); g.restore();
+  // wrist: skin from inside the cuff into the heel of the palm, so the hand is joined on
+  const px = hx - Math.cos(a) * s * 0.06, py = hy - Math.sin(a) * s * 0.06, ux = -Math.sin(a), uy = Math.cos(a), ww = s * 0.17;
+  const wg = g.createLinearGradient(px + ux * ww, py + uy * ww, px - ux * ww, py - uy * ww); wg.addColorStop(0, '#f2c49e'); wg.addColorStop(1, '#cf9670');
+  g.fillStyle = wg; g.beginPath(); g.moveTo(wx + ux * ww * 0.95, wy + uy * ww * 0.95); g.quadraticCurveTo((wx + px) / 2 + ux * ww * 0.8, (wy + py) / 2 + uy * ww * 0.8, px + ux * ww * 1.15, py + uy * ww * 1.15);
+  g.lineTo(px - ux * ww * 1.15, py - uy * ww * 1.15); g.quadraticCurveTo((wx + px) / 2 - ux * ww * 0.8, (wy + py) / 2 - uy * ww * 0.8, wx - ux * ww * 0.95, wy - uy * ww * 0.95); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(140,80,50,.3)'; g.lineWidth = 1.2; g.stroke();
   hand(g, hx, hy, a, s, grip, right);
+  // cuff over the wrist seam
+  g.fillStyle = shadeHex(coat, 0.04); g.save(); g.translate(wx, wy); g.rotate(Math.atan2(dy, dx)); rr(g, -S * 0.035, -w1 * 1.12, S * 0.04, w1 * 2.24, 6); g.fill(); g.strokeStyle = 'rgba(0,0,0,.12)'; g.stroke(); g.restore();
 }
 
 function hand(g, x, y, a, s, grip, right) {
@@ -1119,5 +1166,15 @@ function spatula(g, x, y, S) {
   g.fillStyle = '#aab2ba'; g.fillRect(S * 0.1, -S * 0.006, S * 0.08, S * 0.012);
   g.fillStyle = m; rr(g, S * 0.18, -S * 0.05, S * 0.1, S * 0.1, 8); g.fill();
   g.strokeStyle = 'rgba(0,0,0,.25)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(S * 0.2, -S * 0.03 + k * S * 0.02); g.lineTo(S * 0.26, -S * 0.03 + k * S * 0.02); g.stroke(); }
+  g.restore();
+}
+
+// Score marks the knife left in the board: a dark groove with a light lip.
+function drawMarks(g, st) {
+  g.save(); g.lineCap = 'round';
+  for (const m of st.marks) {
+    g.strokeStyle = 'rgba(60,30,12,.8)'; g.lineWidth = 3.5; g.beginPath(); g.moveTo(m.ax, m.ay); g.lineTo(m.bx, m.by); g.stroke();
+    g.strokeStyle = 'rgba(255,240,215,.6)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(m.ax + 1.5, m.ay + 1.5); g.lineTo(m.bx + 1.5, m.by + 1.5); g.stroke();
+  }
   g.restore();
 }

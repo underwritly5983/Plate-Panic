@@ -140,3 +140,6 @@ body:not(.in-menu) #menu3d, body:not(.in-menu) #menuShade { display: none; }
 #shopClose { align-self: flex-start; width: 220px; justify-content: center; background: linear-gradient(180deg, #ff8f5a, #f2643c); border-color: transparent; }
 #resCoins { font: 700 24px Fredoka, Nunito, sans-serif; color: #ffd166; animation: rise .6s .3s both cubic-bezier(.2,.8,.2,1); }
 @media (max-width: 1100px) { #freestyle { right: 12px; width: min(620px, 96vw); top: auto; bottom: 12px; transform: none; max-height: 60vh; } }
+.flag { display: inline-flex; vertical-align: -3px; } .flag svg { border-radius: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+#difficulties button small { display: inline-flex; align-items: center; gap: 4px; } .rest small { display: inline-flex; align-items: center; gap: 6px; }
+#special { margin: -10px 0 6px; padding: 8px 14px; align-self: flex-start; border-radius: 12px; background: rgba(255,209,102,.16); border: 2px solid rgba(255,209,102,.5); color: #ffe6a8; font-weight: 800; }
